@@ -57,8 +57,12 @@ Spring.prototype.eps = .02;
 const springs = [], spring = (v, k, c, eps) => { const s = new Spring(v, k, c); if (eps) s.eps = eps; springs.push(s); return s; };
 let running = 0, last = 0;
 const wake = () => { if (!running) { last = 0; running = requestAnimationFrame(tick); } };
+/* A phone that cannot keep up gets one hint, once. */
+let paced = 0, slow = 0;
+function pace(dt) { if (saved.hinted || saved.light) return; paced++; if (dt > .034) slow++; if (paced < 240) return; if (slow / paced > .5) { saved.hinted = true; save(); toast('Not smooth? Try Light glass in the ⋯ menu'); } paced = slow = 0; }
 function tick(now) {
   const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now;
+  pace(dt);
   let busy = false;
   for (const s of springs) { if (calm.matches) { if (s.v !== s.to) { s.jump(s.to); busy = true; } } else if (s.step(dt)) busy = true; }
   drawDock(); drawPlayer();
@@ -484,7 +488,7 @@ function newList(id) { ask(`<h3>New playlist</h3><div class="field"><input id="l
 function showQueue() { const l = queue.slice(pos + 1, pos + 101); ask(`<h3>Up next</h3><div class="body">${l.length ? l.map((id, i) => { const s = songs.get(id); return s ? `<div class="opt" style="padding-block:4px"><button data-do="${i}" style="display:flex;gap:13px;align-items:center;flex:1;text-align:start">${img(s.ak, 0, 'style="width:46px;height:46px;border-radius:8px;object-fit:cover"')}<span style="flex:1"><b class="cut" style="display:block;font-weight:550">${esc(s.title)}</b><small class="cut">${esc(s.artist)}</small></span></button><button class="dots" data-do="x${i}" aria-label="Remove ${esc(s.title)}">${line('<path d="m7 7 10 10M17 7 7 17"/>')}</button></div>` : ''; }).join('') : `<div class="empty"><b>That was the last song</b>Turn on repeat, or play an album to fill this list.</div>`}</div>`, (a) => { if (a[0] === 'x') { queue.splice(pos + 1 + +a.slice(1), 1); remember(); const y = $('sheet').querySelector('.body').scrollTop; showQueue(); $('sheet').querySelector('.body').scrollTop = y; } else { pos += 1 + +a; shut(); void load(true); } }); }
 function settings() {
   const own = [...songs.values()].filter((s) => !s.sample).length, up = update;
-  ask(`<h3>VORTX</h3><div class="body">${shell ? updateRow() + opt('scan', I.repeat, 'Look for new songs', `<span class="r">${many(all.length, 'song')}</span>`) + (saved.hide.length ? opt('unhide', I.songs, 'Bring back removed songs', `<span class="r">${saved.hide.length}</span>`) : '') : opt('add', I.plus, 'Add MP3 files', own ? `<span class="r">${many(own, 'song')}</span>` : '')}${!shell && own ? swt('samples', I.note, 'Show sample songs', 'The twelve songs that came with VORTX', saved.samples) : ''}${swt('light', I.glass, 'Light glass', 'Blurs instead of bending. Easier on older phones', saved.light)}${swt('fps', I.clock, 'Show frame rate', 'Check how smooth it runs on this phone', saved.fps)}${!shell && own ? opt('wipe', I.bin, 'Remove all my songs') : ''}</div>`, (a) => {
+  ask(`<h3>VORTX</h3><div class="body">${shell ? updateRow() + opt('scan', I.repeat, 'Look for new songs', `<span class="r">${many(all.length, 'song')}</span>`) + (saved.hide.length ? opt('unhide', I.songs, 'Bring back removed songs', `<span class="r">${saved.hide.length}</span>`) : '') : opt('add', I.plus, 'Add MP3 files', own ? `<span class="r">${many(own, 'song')}</span>` : '')}${!shell && own ? swt('samples', I.note, 'Show sample songs', 'The twelve songs that came with VORTX', saved.samples) : ''}${swt('light', I.glass, 'Light glass', 'A plain dark tint, no bending. Fastest on older phones', saved.light)}${swt('fps', I.clock, 'Show frame rate', 'Check how smooth it runs on this phone', saved.fps)}${!shell && own ? opt('wipe', I.bin, 'Remove all my songs') : ''}</div>`, (a) => {
     if (a === 'add') { shut(); $('files').click(); return; }
     if (a === 'scan') { shut(); scan(true); return; }
     if (a === 'unhide') { saved.hide = []; save(); shut(); refresh(); toast('All songs are back'); return; }

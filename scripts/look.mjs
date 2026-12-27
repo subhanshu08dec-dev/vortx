@@ -10,7 +10,7 @@ async function link() {
   const pid = sh(`adb shell pidof ${APP}`).split(' ')[0]; sh(`adb forward tcp:9222 localabstract:webview_devtools_remote_${pid}`);
   const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((p) => p.type === 'page'), ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
   let n = 0; const waiting = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d.result); };
-  js = (expression) => Promise.race([wait(8000).then(() => 'no answer'), new Promise((r) => { const id = ++n; waiting.set(id, (x) => r(x?.exceptionDetails ? 'ERR ' + (x.exceptionDetails.exception?.description || x.exceptionDetails.text).slice(0, 200) : x?.result?.value)); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); })]);
+  js = (expression) => Promise.race([wait(30000).then(() => 'no answer'), new Promise((r) => { const id = ++n; waiting.set(id, (x) => r(x?.exceptionDetails ? 'ERR ' + (x.exceptionDetails.exception?.description || x.exceptionDetails.text).slice(0, 200) : x?.result?.value)); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); })]);
 }
 const box = async (q) => { const v = await js(`(()=>{const e=document.querySelector(${JSON.stringify(q)});if(!e)return '';const r=e.getBoundingClientRect(),k=devicePixelRatio;return JSON.stringify([r.x*k,r.y*k,r.width*k,r.height*k])})()`); return v && v[0] === '[' ? JSON.parse(v) : null; };
 const tap = async (q, fx = .5, fy = .5) => { const b = await box(q); if (!b) { log('not there:', q); return; } sh(`adb shell input tap ${Math.round(b[0] + b[2] * fx)} ${Math.round(b[1] + b[3] * fy)}`); };
@@ -44,7 +44,7 @@ await wait(6000); log('cards on Home', await js('document.querySelectorAll("#hom
   const go = finger(...steps(x(0), y, x(2), y, 8)); await wait(600); go(); await until('!document.querySelector("#albums").hidden', true); await wait(1200); shot('5-albums');
 }
 { const up = finger(...steps(360, 1150, 360, 600, 8)); up(); await wait(2500); shot('6-folded'); log('folded', await js('document.getElementById("mini").offsetWidth<document.getElementById("hit").offsetWidth')); }
-await tap('#albums .card'); await until('!document.querySelector("#page").hidden', true); await wait(1800); shot('7-album');
+await tap('#albums .card:nth-child(5)'); await until('!document.querySelector("#page").hidden', true); await wait(1800); shot('7-album');
 await tap('#page .big'); await wait(3500); log('playing', media()); log('page says', await js('document.getElementById("p-title").textContent+" "+document.getElementById("p-now").textContent+" "+document.getElementById("p-play").getAttribute("aria-label")'));
 await tap('#mini', .4); await wait(4000); shot('8-player'); log('player', await js('document.getElementById("player").style.visibility'));
 await tap('#p-next'); await wait(2500); log('next', media());

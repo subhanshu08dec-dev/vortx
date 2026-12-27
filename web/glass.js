@@ -87,7 +87,9 @@ const Glass = (() => {
       finish(f, 'bent', this.colour, this.curve);
     }
     dress() {
-      this.el.style.backdropFilter = canBend && !light.on ? `url(#${this.id})` : 'blur(14px) saturate(1.5) brightness(.62)';
+      /* Light glass is a plain dark tint. A blur would look softer, but it costs three times as much as bending. */
+      const s = this.el.style, bend = canBend && !light.on;
+      s.backdropFilter = bend ? `url(#${this.id})` : light.on ? 'none' : 'blur(10px) brightness(.6)'; s.background = bend ? '' : light.on ? '#1b1b21f2' : '#16161c99';
     }
     size(w, h) {
       w = Math.round(w); h = Math.round(h / 2) * 2;
@@ -134,7 +136,7 @@ const Glass = (() => {
       this.up = up;
       const on = up > .02, s = this.el.style;
       s.visibility = on ? 'visible' : 'hidden';
-      s.backdropFilter = !on ? 'none' : canBend && !light.on ? `url(#${this.id})` : 'saturate(1.4) brightness(1.1)';
+      s.backdropFilter = !on ? 'none' : canBend && !light.on ? `url(#${this.id})` : 'none';
       if (on && this.moves) for (const n of this.moves) n.setAttribute('scale', (this.scale * up).toFixed(2));
     }
   }
@@ -142,6 +144,6 @@ const Glass = (() => {
   return {
     canBend, Pill, Lens,
     get light() { return light.on; },
-    set light(v) { light.on = v; for (const p of pills) p.dress(); for (const l of lenses) { const u = l.up; l.up = -1; l.lift(Math.max(0, u)); } },
+    set light(v) { light.on = v; document.documentElement.classList.toggle('light-glass', v); for (const p of pills) p.dress(); for (const l of lenses) { const u = l.up; l.up = -1; l.lift(Math.max(0, u)); } },
   };
 })();
