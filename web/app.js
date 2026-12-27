@@ -24,7 +24,7 @@ function pace(dt) { if (saved.hinted || saved.light) return; paced++; if (dt > .
 
 /* ---------- What the app remembers ---------- */
 const KEY = 'lilt.v1';
-const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: 0 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .3 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
 const DB = {
   open() { return this.job ||= new Promise((ok, no) => { const r = indexedDB.open('lilt', 1); r.onupgradeneeded = () => { for (const s of ['songs', 'files', 'art']) r.result.createObjectStore(s); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
@@ -595,7 +595,7 @@ function customise(id) {
   const build = async () => {
     const l = lookOf(id), own = art.has('look:' + id), k = faceOf(id, g), alts = k ? (await colours(k)).alts : [];
     ask(`<h3>Make it yours</h3><div class="body"><div class="thumbrow"><button class="pill" data-do="photo">${I.image}${own ? 'Change photo' : 'Choose a photo'}</button>${own ? '<button class="pill" data-do="plain">Use the cover</button>' : ''}</div>
-      <div class="lab">Title font</div><div class="pickrow" id="fonts">${Object.entries(FONTS).map(([f, v]) => `<button class="fontb" data-do="font:${f}" aria-pressed="${l.font === f}" style="${lettering({ font: f })}"><b style="font-size:${(18 * v[3] ** .8).toFixed(1)}px">${/[a-z]/i.test(v[0]) ? esc(g.title.slice(0, 9)) : v[0]}</b><span>${v[0]}</span></button>`).join('')}</div>
+      <div class="lab">Title font</div><div class="pickrow" id="fonts">${Object.entries(FONTS).map(([f, v]) => `<button class="fontb" data-do="font:${f}" aria-pressed="${l.font === f}" style="${lettering({ font: f })}"><b style="font-size:${(18 * v[3] ** .8).toFixed(1)}px">${/[a-z]/i.test(v[0]) ? esc(g.title.length > 11 ? g.title.split(' ')[0].slice(0, 11) : g.title) : v[0]}</b><span>${v[0]}</span></button>`).join('')}</div>
       <div class="lab">Title size</div><div style="display:flex;align-items:center;gap:14px;padding-inline:22px"><b style="font-size:13px">A</b><div class="sl" id="size"></div><b style="font-size:24px">A</b></div>
       <div class="lab">Layout</div><div class="pickrow">${LAYS.map(([a, n, d]) => `<button class="layb" data-do="lay:${a}" aria-pressed="${l.lay === a}" aria-label="${n}"><svg viewBox="0 0 46 40">${d}</svg></button>`).join('')}</div>
       <div class="lab">Colour</div><div class="pickrow swatches"><button data-do="hue:auto" aria-pressed="${l.hue == null}" class="auto">From the picture</button>${alts.map((x) => `<button data-do="hue:${x.h.toFixed(0)}" aria-label="Colour" aria-pressed="${l.hue != null && Math.abs(l.hue - x.h) < 1}" style="background:${hex(.55, .14, x.h)}"></button>`).join('')}${[25, 60, 145, 235, 300, 350].map((x) => `<button data-do="hue:${x}" aria-label="Colour" aria-pressed="${l.hue === x}" style="background:${hex(.42, .11, x)}"></button>`).join('')}<button data-do="hue:-1" aria-label="Black" aria-pressed="${l.hue === -1}" style="background:#121215"></button></div><div style="height:10px"></div></div>`, async (a) => {
@@ -685,7 +685,8 @@ const tidy = (t) => String(t || '').replace(/_/g, ' ').replace(/\b(?:www\.)?[\w-
   .replace(/[([{][^)\]}]*\b(?:official|video|audio|lyrics?|lyrical|kbps|full song|hd|hq|4k|remaster(?:ed)?|visuali[sz]er|explicit|clean|prod|feat|ft|with|from|mp3|slowed|reverb|lo-?fi|bass boosted|title track|original)\b[^)\]}]*[)\]}]/gi, ' ')
   .replace(/\b\d{2,3}\s*kbps\b/gi, ' ').replace(/\s(?:feat|ft)\.?\s.+$/i, ' ').replace(/\s*[|｜].*$/, '').replace(/\s-\s(?:official|lyric|full|audio|video|single|remaster).*$/i, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-–.]+|[\s\-–.]+$/g, '');
 const leader = (a) => /^unknown artist$/i.test(a) ? '' : tidy(a).split(/\s*(?:,|;|\/|&|\bx\b|\bvs\.?\b|\bfeat\.?|\bft\.?)\s*/i)[0].trim();
-const wanted = (a) => { const s = a.songs[0], from = /\bfrom\s+["“'‘]?([^"”'’)\]]+)/i.exec(s.title); return { k: a.key, ids: a.songs.map((x) => x.id), t: tidy(s.title) || s.title, a: leader(s.albumArtist && !/various/i.test(s.albumArtist) ? s.albumArtist : s.artist), al: tidy(s.album || from?.[1] || '').replace(/\s*[([].*$/, ''), d: Math.round(s.dur || 0) }; };
+/* "Kesariya - Brahmastra" and "Kesariya (From "Brahmastra")" also name the film, which is the album. */
+const wanted = (a) => { const s = a.songs[0], cut = tidy(s.title).split(/\s+-\s+/), from = /\bfrom\s+["“'‘]?([^"”'’)\]]+)/i.exec(s.title) || (cut[1] && [0, cut[1]]); return { k: a.key, ids: a.songs.map((x) => x.id), t: cut[0] || s.title, a: leader(s.albumArtist && !/various/i.test(s.albumArtist) ? s.albumArtist : s.artist), al: tidy(s.album || from?.[1] || '').replace(/\s*[([].*$/, ''), d: Math.round(s.dur || 0) }; };
 function wantCovers() { if (!shell?.covers || !saved.online || !all.length) return; shell.covers(JSON.stringify([...albums.values()].sort((a, b) => b.added - a.added).map(wanted))); }
 function findCover(k, quiet) { const a = albums.get(k); if (!a) return; if (!shell?.cover) { if (!quiet) toast('Covers are looked up in the Android app'); return; } if (!quiet) toast('Looking for a sharper cover', true); shell.cover(JSON.stringify(wanted(a)), !quiet); }
 /* A cover changed: show it everywhere it is on the screen. */
@@ -796,7 +797,7 @@ function fit() {
   wide = vw > vh; artW = vw; artX = 0; artY = Math.round(Math.max(clear, 20)); artH = Math.round(clamp(vh - artY - 330 * u, vw * .6, vw));
   /* On its side: cover on the left, controls on the right. */
   if (wide) { artW = artH = Math.round(Math.min(vh - 90, vw * .44)); artX = Math.round(vw * .05); artY = Math.round((vh - artH) / 2); }
-  $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
+  $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = $('p-small').style.left = wide ? artX + artW + 12 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
   const a = $('p-art').style; a.width = artW + 'px'; a.height = artH + 'px'; layout(true);
   if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { stale.add('home'); stale.add('lists'); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); }
 }
