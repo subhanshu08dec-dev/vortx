@@ -1,0 +1,21 @@
+name: One APK
+on: { push: { branches: [apk-now] } }
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh scripts/fonts.sh
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - run: |
+          mkdir /tmp/out
+          for v in 0.1.0; do echo $v > VERSION; gradle -p android :app:assembleRelease --console=plain; cp android/app/build/outputs/apk/release/app-release.apk /tmp/out/app-$v.apk; done
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" /tmp/out/
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging /tmp/out/app-0.1.0.apk | head -1
+          cd /tmp/out && git init -q && git checkout -q -b apk-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "$GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" apk-out
