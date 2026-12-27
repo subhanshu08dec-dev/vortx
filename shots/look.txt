@@ -1,0 +1,21 @@
+LOG cores 2 15
+LOG songs copied 13
+LOG media scan ! spawnSync /bin/sh ETIMEDOUT
+LOG install Success
+LOG WebView versionName=124.0.6367.219
+LOG start TotalTime: 9179
+LOG ready 1 bends true
+LOG allowed yes
+LOG cards on Home 13 song list 3423 bytes
+LOG never: !document.querySelector("#albums").hidden
+LOG folded no answer
+LOG not there: #albums .card:nth-child(5)
+LOG never: !document.querySelector("#page").hidden
+LOG not there: #page .big
+LOG playing ERROR(7) at 0 | null, null, null
+LOG page says no answer
+LOG not there: #mini
+LOG player no answer
+LOG not there: #p-next
+LOG next ERROR(7) at 0 | null, null, null
+LOG shuffle and repeat ERROR(7) at 0 | null, null, null
