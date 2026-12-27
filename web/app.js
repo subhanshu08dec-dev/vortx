@@ -716,17 +716,17 @@ function drawPlayer() {
   const u = smooth(.45, .95, q); show(grab1, u); show(ui1, u); at(ui1, 0, q > .999 ? 0 : (1 - q) * 70);
 }
 { /* Pull up from the mini player, pull down on the big one. Both can be turned around halfway. */
-  let id = -1, y0 = 0, x0 = 0, from = 0, on = false, trackY = 0, trackT = 0, vel = 0, open = false;
-  const down = (o) => (e) => { if (id >= 0 || e.button || e.target.closest('button,#seek,#p-words')) return; id = e.pointerId; open = o; y0 = trackY = e.clientY; x0 = e.clientX; trackT = e.timeStamp; from = sheet.v; on = false; vel = 0; e.currentTarget.setPointerCapture(id); };
+  let id = -1, y0 = 0, x0 = 0, from = 0, on = false, key = null, trackY = 0, trackT = 0, vel = 0, open = false;
+  const down = (o) => (e) => { if (id >= 0 || e.button || e.target.closest('#seek,#p-words')) return; id = e.pointerId; key = e.target.closest('button'); /* a pull may begin on a button or on the handle too */ open = o; y0 = trackY = e.clientY; x0 = e.clientX; trackT = e.timeStamp; from = sheet.v; on = false; vel = 0; };
   const move = (e) => {
     if (e.pointerId !== id) return; const dy = e.clientY - y0;
-    if (!on) { if (Math.abs(dy) < 7) return; if (Math.abs(e.clientX - x0) > Math.abs(dy) * 1.3) { id = -1; return; } on = pulling = true; y0 = e.clientY; sheet.set(2600, 100); }
+    if (!on) { if (Math.abs(dy) < 7) return; if (Math.abs(e.clientX - x0) > Math.abs(dy) * 1.3) { id = -1; return; } on = pulling = true; e.currentTarget.setPointerCapture(id); y0 = e.clientY; sheet.set(2600, 100); }
     const dt = e.timeStamp - trackT; if (dt > 8) { vel = mix(vel, (e.clientY - trackY) / dt, .6); trackY = e.clientY; trackT = e.timeStamp; }
     sheet.to = clamp(from - (e.clientY - y0) / (vh * .78), 0, 1); wake();
   };
   const end = (e) => {
     if (e.pointerId !== id) return; id = -1; pulling = false;
-    if (!on) { if (e.type === 'pointerup' && !open) lift(); return; }
+    if (!on) { if (e.type === 'pointerup' && !open && !key) lift(); return; }
     const opens = vel < -.35 || (vel < .35 && sheet.to > (open ? .72 : .3)); sheet.set(300, 31); sheet.s = clamp(-vel * 1000 / (vh * .78), -6, 6); sheet.to = opens ? 1 : 0; wake();
     if (opens && !open) lift(); else if (!opens && open) closePlayer();
   };
