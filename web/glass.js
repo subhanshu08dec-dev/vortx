@@ -1,7 +1,6 @@
-/* VORTX glass. Bends what is behind an element, like the round rim of a thick lens.
-   The bend is a picture ("map"): red = sideways shift, green = up-down shift, 127.5 = no shift.
-   Pills are made of three pieces (left end, middle, right end), so a pill can change size every frame
-   by moving three pieces. No map is ever drawn again while something moves. */
+/* VORTX glass. Clear, not frosted: what is behind stays sharp, and along the rim it is thrown back like a reflection, as in
+   the round edge of a thick lens. The bend is a picture ("map"): red = sideways shift, green = up-down shift, 127.5 = none.
+   A map is drawn once for each size. Nothing in a filter changes while something moves, so the phone has little to do. */
 'use strict';
 const Glass = (() => {
   const NS = 'http://www.w3.org/2000/svg';
@@ -20,14 +19,16 @@ const Glass = (() => {
   };
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   /* A quarter circle: almost nothing for most of the way, then very steep at the edge. */
-  const thrown = (deep, depth) => { const t = clamp(1 - deep / depth, 0, 1); return 1 - Math.sqrt(1 - t * t); };
+  const thrown = (deep, depth) => { const t = clamp(1 - deep / depth, 0, 1) * .985; return 1 - Math.sqrt(1 - t * t); };
 
+  /* Points per point of a map. The browser hands every map to the graphics chip again in each frame, so small is fast. */
+  const SHARP = 1;
   /* Draws a map for the part x0..x1 of a pill w x h. Returns a picture and the scale it needs. */
   function draw(w, h, x0, x1, depth, power, wide = () => 1) {
-    const k = 2, W = Math.max(1, Math.round((x1 - x0) * k)), H = h * k, r = Math.min(w, h) / 2;
+    const k = SHARP, W = Math.max(1, Math.round((x1 - x0) * k)), H = Math.round(h * k), r = Math.min(w, h) / 2;
     const c = document.createElement('canvas'), g = c.getContext('2d');
     c.width = W; c.height = H;
-    const img = g.createImageData(W, H), d = img.data, most = power * 1.5;
+    const img = g.createImageData(W, H), d = img.data, most = power;
     for (let j = 0, i = 0; j < H; j++) for (let a = 0; a < W; a++, i += 4) {
       const x = x0 + (a + .5) / k, y = (j + .5) / k;
       const dx = x - clamp(x, r, w - r), dy = y - clamp(y, r, h - r), far = Math.hypot(dx, dy);
@@ -40,26 +41,9 @@ const Glass = (() => {
     return { href: c.toDataURL(), scale: most * 2 };
   }
 
-  const kept = new Map();
-  /* The three pieces for a pill of this height, drawn once and shared. */
-  function pieces(h) {
-    if (!kept.has(h)) {
-      const depth = Math.min(20, h * .425), power = Math.min(40, h * .725), w = h * 3;
-      kept.set(h, {
-        left: draw(w, h, 0, h / 2, depth, power), mid: draw(w, h, h, h + 1, depth, power),
-        right: draw(w, h, w - h / 2, w, depth, power),
-      });
-    }
-    return kept.get(h);
-  }
-
-  /* After bending: richer colour, then bright parts are held down more than dark ones.
-     White text stays readable over a white cover, and dark scenes keep their depth. */
-  function finish(f, from, colour, curve) {
-    make('feColorMatrix', { in: from, type: 'saturate', values: colour, result: 'rich' }, f);
-    const t = make('feComponentTransfer', { in: 'rich' }, f);
-    for (const ch of ['R', 'G', 'B']) make('feFunc' + ch, { type: 'table', tableValues: curve }, t);
-  }
+  /* The map for a pill of exactly this size, drawn once. */
+  const kept = new Map(), depthOf = (h) => h * .26, powerOf = (h) => h * .60;
+  const whole = (w, h) => { const key = w + 'x' + h; if (!kept.has(key)) { if (kept.size > 24) kept.delete(kept.keys().next().value); kept.set(key, draw(w, h, 0, w, depthOf(h), powerOf(h))); } return kept.get(key); };
 
   let count = 0;
   const light = { on: false };
@@ -69,87 +53,90 @@ const Glass = (() => {
   const cut = new Map();
   const shared = (w, h, look, i) => { const key = [w, h, look.depth, look.power, look.split, i].join(); if (!cut.has(key)) cut.set(key, draw(w, h, 0, w, look.depth, look.power, (x, y) => 1 + (1 - i) * look.split * (.3 + 1.5 * Math.abs(x * y)))); return cut.get(key); };
 
-  /* A pill of glass that may change size at any time: call size(w, h) as often as you like. */
+  /* A pill of glass. While it changes size its map is only stretched; once it rests it gets the exact one. */
   class Pill {
-    constructor(el, h, look = {}) {
-      this.el = el; this.h0 = h; this.w = 0; this.h = 0; this.id = 'pill' + (++count);
-      this.curve = look.curve || '0.055 .125 .19 .245 .29 .325';
-      this.colour = look.colour || 1.6;
-      this.soft = look.soft || 2.4;
-      pills.add(this);
-      if (canBend) this.build();
-      this.dress();
-    }
+    constructor(el, h) { this.el = el; this.w = 0; this.h = 0; this.h0 = h; this.job = 0; this.id = 'pill' + (++count); pills.add(this); this.dress(); }
     build() {
-      const p = pieces(this.h0), f = this.f = make('filter', { id: this.id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: 10, height: 10, 'color-interpolation-filters': 'sRGB' }, defs);
-      const pic = (href, result) => make('feImage', { href, preserveAspectRatio: 'none', x: 0, y: 0, width: 1, height: 1, result }, f);
-      this.mid = pic(p.mid.href, 'm'); this.left = pic(p.left.href, 'l'); this.right = pic(p.right.href, 'r');
-      const m = make('feMerge', { result: 'map' }, f);
-      for (const n of ['m', 'l', 'r']) make('feMergeNode', { in: n }, m);
-      make('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: this.soft, result: 'soft' }, f);
-      this.move = make('feDisplacementMap', { in: 'soft', in2: 'map', scale: p.mid.scale, xChannelSelector: 'R', yChannelSelector: 'G', result: 'bent' }, f);
-      this.scale = p.mid.scale;
-      finish(f, 'bent', this.colour, this.curve);
+      const f = this.f = make('filter', { id: this.id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: this.w, height: this.h, 'color-interpolation-filters': 'sRGB' }, defs);
+      this.pic = make('feImage', { preserveAspectRatio: 'none', x: 0, y: 0, width: this.w, height: this.h, result: 'map' }, f);
+      this.move = make('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', xChannelSelector: 'R', yChannelSelector: 'G' }, f);
     }
-    dress() {
-      /* Light glass is a plain dark tint. A blur would look softer, but it costs three times as much as bending. */
-      const s = this.el.style, bend = canBend && !light.on;
-      s.backdropFilter = bend ? `url(#${this.id})` : light.on ? 'none' : 'blur(10px) brightness(.6)'; s.background = bend ? '' : light.on ? '#1b1b21f2' : '#16161c99';
-    }
+    /* While a sheet does the work, the piece itself only has its colour and its rim. */
+    rest(v) { if (v === this.idle) return; this.idle = v; this.dress(); }
+    dress() { const s = this.el.style, bend = canBend && !light.on; if (bend && this.idle) { s.backdropFilter = 'none'; s.background = ''; return; } s.backdropFilter = bend ? `url(#${this.id})` : light.on ? 'none' : 'blur(8px)'; s.background = light.on ? '#17171af5' : ''; }
+    exact() { if (!this.f) return; const m = whole(this.w, this.h); if (this.now === m) return; this.now = m; this.pic.setAttribute('href', m.href); this.move.setAttribute('scale', m.scale.toFixed(2)); }
     size(w, h) {
-      w = Math.round(w); h = Math.round(h / 2) * 2;
+      w = Math.round(w); h = Math.round(h);
       if (w === this.w && h === this.h) return;
-      this.w = w; this.h = h;
-      const s = this.el.style; s.width = w + 'px'; s.height = h + 'px';
-      if (!this.f) return;
-      const e = Math.min(h / 2, w / 2), set = (n, x, width) => { n.setAttribute('x', x); n.setAttribute('width', Math.max(.01, width)); n.setAttribute('height', h); };
-      this.f.setAttribute('width', w); this.f.setAttribute('height', h);
-      set(this.left, 0, e); set(this.right, w - e, e); set(this.mid, Math.max(0, e - 1), w - e * 2 + 2);
-      this.move.setAttribute('scale', (this.scale * h / this.h0).toFixed(2));
+      this.w = w; this.h = h; const s = this.el.style; s.width = w + 'px'; s.height = h + 'px';
+      if (!canBend) return;
+      if (!this.f) { this.build(); this.exact(); return; }
+      for (const n of [this.f, this.pic]) { n.setAttribute('width', w); n.setAttribute('height', h); }
+      if (kept.has(w + 'x' + h)) this.exact(); else { clearTimeout(this.job); this.job = setTimeout(() => this.exact(), 90); }
     }
   }
 
-  /* The moving lens. Red, green and blue are thrown by slightly different amounts: a little everywhere
-     along the rim, most on the diagonals, as in real glass. */
+  /* Every element that bends what is behind it makes the phone stop, copy the screen and start again. So all pieces of
+     glass that stand still share one sheet: one element, one map with all their shapes in it. The single pieces only take
+     over while they change their shape. */
+  const sheets = new Map();
+  function many(w, h, shapes) {
+    const key = w + 'x' + h + ':' + shapes.map((s) => s.join()).join(';'); if (sheets.has(key)) return sheets.get(key); if (sheets.size > 14) sheets.delete(sheets.keys().next().value);
+    const k = SHARP, c = document.createElement('canvas'), q = c.getContext('2d'); c.width = Math.round(w * k); c.height = Math.round(h * k); q.fillStyle = 'rgb(128,128,128)'; q.fillRect(0, 0, c.width, c.height); const most = Math.max(...shapes.map((s) => powerOf(s[3])));
+    /* The bend goes on for a few points past each shape; the sheet itself is cut out cleanly, so no edge is ever rough. */
+    const img = q.getImageData(0, 0, c.width, c.height), d = img.data, M = 3;
+    for (const [x, y, sw, sh] of shapes) {
+      const r = Math.min(sw, sh) / 2, D = depthOf(sh), P = powerOf(sh);
+      for (let j = Math.max(0, Math.floor((y - M) * k)); j < Math.min(c.height, (y + sh + M) * k); j++) for (let a = Math.max(0, Math.floor((x - M) * k)); a < Math.min(c.width, (x + sw + M) * k); a++) {
+        const px = (a + .5) / k - x, py = (j + .5) / k - y, dx = px - clamp(px, r, sw - r), dy = py - clamp(py, r, sh - r), far = Math.hypot(dx, dy); if (far > r + M) continue;
+        const by = far ? -P * thrown(r - far, D) / far / most : 0, i = (j * c.width + a) * 4; d[i] = Math.round(127.5 + dx * by * 127.5); d[i + 1] = Math.round(127.5 + dy * by * 127.5);
+      }
+    }
+    q.putImageData(img, 0, 0);
+    const m = { href: c.toDataURL(), scale: most * 2 }; sheets.set(key, m); return m;
+  }
+  class Sheet {
+    constructor(el) { this.el = el; this.id = 'sheet' + (++count); this.on = false; this.key = ''; if (!canBend) return;
+      this.f = make('filter', { id: this.id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: 10, height: 10, 'color-interpolation-filters': 'sRGB' }, defs);
+      this.pic = make('feImage', { preserveAspectRatio: 'none', x: 0, y: 0, width: 10, height: 10, result: 'map' }, this.f); this.move = make('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', xChannelSelector: 'R', yChannelSelector: 'G' }, this.f); }
+    /* True when the sheet has taken over. shapes: [x, y, width, height] inside it. */
+    show(w, h, shapes) {
+      if (!canBend || light.on) { this.hide(); return false; } const key = w + 'x' + h + shapes.join();
+      if (key !== this.key) { this.key = key; const m = many(w, h, shapes); for (const n of [this.f, this.pic]) { n.setAttribute('width', w); n.setAttribute('height', h); } this.pic.setAttribute('href', m.href); this.move.setAttribute('scale', m.scale.toFixed(2)); this.el.style.width = w + 'px'; this.el.style.height = h + 'px'; this.el.style.clipPath = `path("${shapes.map(([x, y, a, b]) => { const r = Math.min(a, b) / 2; return `M${x + r} ${y}H${x + a - r}A${r} ${r} 0 0 1 ${x + a - r} ${y + b}H${x + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`; }).join('')}")`; }
+      if (!this.on) { this.on = true; this.el.style.visibility = 'visible'; this.el.style.backdropFilter = `url(#${this.id})`; } return true;
+    }
+    hide() { if (this.on) { this.on = false; this.el.style.visibility = 'hidden'; this.el.style.backdropFilter = 'none'; } }
+  }
+  /* The top edge: three strengths of blur, each fading out at its own height, in one go. */
+  function mist(el, h) {
+    if (!canBend) return; const c = document.createElement('canvas'); c.width = 4; c.height = 128; const q = c.getContext('2d'), ramp = (a, b) => { q.clearRect(0, 0, 4, 128); const l = q.createLinearGradient(0, 0, 0, 128); l.addColorStop(0, '#000'); l.addColorStop(a, '#000'); l.addColorStop((a + b) / 2, '#0008'); l.addColorStop(b, '#0000'); q.fillStyle = l; q.fillRect(0, 0, 4, 128); return c.toDataURL(); };
+    document.getElementById('mist')?.remove(); const w = innerWidth, f = make('filter', { id: 'mist', filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' }, defs), out = ['SourceGraphic'];
+    [[1.6, .68, 1], [4.500, .38, .78], [12, .08, .52]].forEach(([r, a, b], i) => { make('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: r, edgeMode: 'duplicate', result: 'b' + i }, f); make('feImage', { href: ramp(a, b), preserveAspectRatio: 'none', x: 0, y: 0, width: w, height: h, result: 'm' + i }, f); make('feComposite', { in: 'b' + i, in2: 'm' + i, operator: 'in', result: 'c' + i }, f); out.push('c' + i); });
+    const m = make('feMerge', {}, f); for (const n of out) make('feMergeNode', { in: n }, m); el.style.backdropFilter = 'url(#mist)';
+  }
+
+  /* The moving lens: a drop of clear glass. Red, green and blue are thrown a little differently far, which gives the
+     rainbow at its rim. Everything about it is fixed; only its place, size and strength of light change. */
   class Lens {
     constructor(el, w, h, look = {}) {
-      this.el = el; this.id = 'lens' + (++count); this.up = -1; this.w = w; this.h = h;
-      el.style.width = w + 'px'; el.style.height = h + 'px';
-      lenses.add(this);
+      this.el = el; this.id = 'lens' + (++count); this.on = null; el.style.width = w + 'px'; el.style.height = h + 'px'; lenses.add(this);
       if (canBend) {
-        const depth = look.depth || 13, power = look.power || 17, split = look.split ?? .2;
+        const depth = look.depth || 11, power = look.power || 20, split = look.split ?? .2, m = shared(w, h, { depth, power, split: 0 }, 1);
         const f = this.f = make('filter', { id: this.id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' }, defs);
-        make('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: .4, result: 'soft' }, f);
         const only = { R: '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', G: '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', B: '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0' };
-        this.moves = ['R', 'G', 'B'].map((ch, i) => {
-          const m = shared(w, h, { depth, power, split }, i);
-          make('feImage', { href: m.href, preserveAspectRatio: 'none', x: 0, y: 0, width: w, height: h, result: 'm' + ch }, f);
-          const n = make('feDisplacementMap', { in: 'soft', in2: 'm' + ch, scale: m.scale, xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' + ch }, f);
-          make('feColorMatrix', { in: 'd' + ch, values: only[ch], result: 'c' + ch }, f);
-          this.scale = m.scale;
-          return n;
-        });
-        make('feBlend', { in: 'cR', in2: 'cG', mode: 'screen', result: 'rg' }, f);
-        make('feBlend', { in: 'rg', in2: 'cB', mode: 'screen', result: 'rgb' }, f);
-        make('feGaussianBlur', { in: 'rgb', stdDeviation: .3 }, f);
+        make('feImage', { href: m.href, preserveAspectRatio: 'none', x: 0, y: 0, width: w, height: h, result: 'map' }, f);
+        ['R', 'G', 'B'].forEach((ch, i) => { make('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: (m.scale * (1 + (1 - i) * split)).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' + ch }, f); make('feColorMatrix', { in: 'd' + ch, values: only[ch], result: 'c' + ch }, f); });
+        make('feBlend', { in: 'cR', in2: 'cG', mode: 'screen', result: 'rg' }, f); make('feBlend', { in: 'rg', in2: 'cB', mode: 'screen', result: 'all' }, f); make('feGaussianBlur', { in: 'all', stdDeviation: .35 }, f); /* takes the grain off the rim */
       }
     }
     drop() { lenses.delete(this); this.f?.remove(); }
-    /* 0 = gone and free of cost, 1 = full bend. */
-    lift(up) {
-      up = Math.round(clamp(up, 0, 1.1) * 50) / 50;
-      if (up === this.up) return;
-      this.up = up;
-      const on = up > .02, s = this.el.style;
-      s.visibility = on ? 'visible' : 'hidden';
-      s.backdropFilter = !on ? 'none' : canBend && !light.on ? `url(#${this.id})` : 'none';
-      if (on && this.moves) for (const n of this.moves) n.setAttribute('scale', (this.scale * up).toFixed(2));
-    }
+    /* Off, it costs nothing. */
+    lift(up) { const on = up > .02; if (on === this.on) return; this.on = on; const s = this.el.style; s.visibility = on ? 'visible' : 'hidden'; s.backdropFilter = on && canBend && !light.on ? `url(#${this.id})` : 'none'; }
   }
 
   return {
-    canBend, Pill, Lens,
+    canBend, Pill, Lens, Sheet, mist,
     get light() { return light.on; },
-    set light(v) { light.on = v; document.documentElement.classList.toggle('light-glass', v); for (const p of pills) p.dress(); for (const l of lenses) { const u = l.up; l.up = -1; l.lift(Math.max(0, u)); } },
+    set light(v) { light.on = v; document.documentElement.classList.toggle('light-glass', v); for (const p of pills) p.dress(); for (const l of lenses) { const u = l.on ? 1 : 0; l.on = null; l.lift(u); } },
   };
 })();

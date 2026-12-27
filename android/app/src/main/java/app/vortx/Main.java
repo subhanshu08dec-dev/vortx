@@ -89,12 +89,14 @@ public class Main extends Activity {
     link = new MediaController.Builder(this, new SessionToken(this, new ComponentName(this, Player.class))).buildAsync();
     getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, changed);
     open();
+    take(getIntent());
   }
   /** The screen's fastest refresh rate at its current size. */
-  private void fast() {
+  private void fast() { rate(1000); }
+  private void rate(int most) {
     Display d = getWindowManager().getDefaultDisplay();
     Display.Mode m = d.getMode(), best = m;
-    for (Display.Mode x : d.getSupportedModes()) if (x.getPhysicalWidth() == m.getPhysicalWidth() && x.getRefreshRate() > best.getRefreshRate()) best = x;
+    for (Display.Mode x : d.getSupportedModes()) if (x.getPhysicalWidth() == m.getPhysicalWidth() && x.getRefreshRate() < most + 1 && (x.getRefreshRate() > best.getRefreshRate() || best.getRefreshRate() > most + 1)) best = x;
     WindowManager.LayoutParams a = getWindow().getAttributes();
     a.preferredDisplayModeId = best.getModeId();
     getWindow().setAttributes(a);
@@ -188,6 +190,7 @@ public class Main extends Activity {
       String p = u.getPath() == null || "/".equals(u.getPath()) ? "/index.html" : u.getPath();
       try {
         if (p.startsWith("/art/")) return new WebResourceResponse("image/jpeg", null, 200, "OK", keep, new FileInputStream(Art.file(getApplicationContext(), "m-" + p.substring(5).replaceAll("[^0-9]", ""), u.getQuery() != null && u.getQuery().startsWith("big"))));
+        if (p.equals("/shared")) return new WebResourceResponse("image/*", null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), new FileInputStream(new java.io.File(getCacheDir(), "shared")));
         if (p.startsWith("/head/")) return new WebResourceResponse("application/octet-stream", null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(tag("m-" + p.substring(6).replaceAll("[^0-9]", ""))));
         return new WebResourceResponse(type(p), type(p).startsWith("text/") ? "utf-8" : null, getAssets().open("www" + p));
       } catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), null); }
@@ -195,6 +198,24 @@ public class Main extends Activity {
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { root.removeView(web); web.destroy(); open(); } return true; }
   }
+  /** A picture shared from another app. It is kept in a file until the page fetches it. */
+  private boolean shared;
+  private void take(Intent in) {
+    if (in == null || !Intent.ACTION_SEND.equals(in.getAction()) || in.getType() == null || !in.getType().startsWith("image/")) return;
+    Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+    if (u == null || !"content".equals(u.getScheme())) return;
+    in.setAction(Intent.ACTION_MAIN);
+    new Thread(() -> {
+      try (InputStream from = getContentResolver().openInputStream(u); java.io.OutputStream to = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "shared"))) {
+        byte[] b = new byte[65536]; int all = 0;
+        for (int n; from != null && (n = from.read(b)) > 0 && (all += n) < 40_000_000; ) to.write(b, 0, n);
+      } catch (IOException | RuntimeException e) { Log.w("VORTX", "shared", e); return; }
+      runOnUiThread(() -> { shared = true; hand(); });
+    }).start();
+  }
+  private void hand() { if (shared && ready) { shared = false; js("window.__shared&&window.__shared()"); } }
+  @Override protected void onNewIntent(Intent in) { super.onNewIntent(in); take(in); }
+
   /** The first part of a song's file, where its lyrics are. Empty when the file says nothing about itself. */
   private byte[] tag(String id) throws IOException {
     Library.Song s = Library.songs.get(id);
@@ -241,7 +262,7 @@ public class Main extends Activity {
       try { startActivity(in); return; } catch (ActivityNotFoundException | SecurityException e) { /* the next one */ }
   }
   private static final java.util.concurrent.ExecutorService asking = java.util.concurrent.Executors.newSingleThreadExecutor();
-  static void covers(int did, int of, boolean on) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__covers&&window.__covers(" + did + "," + of + "," + on + ")")); }
+  static void covers(int did, int of, boolean on, int fresh) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__covers&&window.__covers(" + did + "," + of + "," + on + "," + fresh + ")")); }
   static void cover(String key, String what, boolean asked) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__cover&&window.__cover(" + JSONObject.quote(key) + "," + JSONObject.quote(what) + "," + asked + ")")); }
 
   private static String type(String p) { return p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".woff2") ? "font/woff2" : p.endsWith(".woff") ? "font/woff" : p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") ? "image/jpeg" : "text/plain"; }
@@ -252,7 +273,7 @@ public class Main extends Activity {
     @JavascriptInterface public int build() { return BuildConfig.VERSION_CODE; }
     @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
     @JavascriptInterface public String repo() { return BuildConfig.REPO; }
-    @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; if (web != null) web.postVisualStateCallback(1, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { reveal(); } }); if (Player.now != null) Player.now.tell(); }); }
+    @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; hand(); if (web != null) web.postVisualStateCallback(1, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { reveal(); } }); if (Player.now != null) Player.now.tell(); }); }
     @JavascriptInterface public String access() { return allowed() ? "yes" : "no"; }
     @JavascriptInterface public void ask() { runOnUiThread(() -> requestPermissions(new String[] { permission() }, 1)); }
     @JavascriptInterface public String songs() { return allowed() ? Library.last(Main.this) : ""; }
@@ -268,6 +289,9 @@ public class Main extends Activity {
     @JavascriptInterface public void state() { Player.run(Player::tell); }
     @JavascriptInterface public String heard() { return Player.heard(); }
     @JavascriptInterface public void tick() { Vibrator v = getSystemService(Vibrator.class); if (v != null && v.hasVibrator()) v.vibrate(Build.VERSION.SDK_INT >= 29 ? VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK) : VibrationEffect.createOneShot(8, 60)); }
+    @JavascriptInterface public void rate(int most) { runOnUiThread(() -> Main.this.rate(most)); }
+    /** Opens a picture search in the person's browser. */
+    @JavascriptInterface public void web(String words) { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("udm", "2").appendQueryParameter("q", words).build())); } catch (ActivityNotFoundException e) { Log.w("VORTX", "web", e); } }); }
     @JavascriptInterface public void output() { runOnUiThread(Main.this::output); }
     @JavascriptInterface public void online(boolean on, boolean mobile) { Finder.on = on; Finder.mobile = mobile; }
     @JavascriptInterface public void forget() { Finder.forget(getApplicationContext()); }

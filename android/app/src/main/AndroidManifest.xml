@@ -19,6 +19,8 @@
   <application android:label="VORTX" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="true" android:dataExtractionRules="@xml/backup" android:usesCleartextTraffic="false">
     <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true" android:enableOnBackInvokedCallback="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+      <!-- A picture shared to VORTX becomes a cover -->
+      <intent-filter android:label="VORTX cover"><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="image/*" /></intent-filter>
     </activity>
     <service android:name=".Player" android:exported="true" android:foregroundServiceType="mediaPlayback" tools:ignore="ExportedService">
       <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>

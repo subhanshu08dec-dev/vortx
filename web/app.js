@@ -18,13 +18,26 @@ const MARK = '<svg class="mark" viewBox="90 90 844 844" aria-hidden="true"><g tr
 $('m-next').innerHTML = $('p-next').innerHTML = I.next; $('p-prev').innerHTML = I.prev; $('p-shuffle').innerHTML = I.shuffle; $('p-queue').innerHTML = I.queue; $('p-lyrics').innerHTML = I.words; $('p-output').innerHTML = I.output; $('p-more').innerHTML = $('p-wmore').innerHTML = I.dots;
 $('c-back').firstElementChild.innerHTML = I.back; $('c-more').firstElementChild.innerHTML = I.dots;
 
-/* A phone that cannot keep up gets one hint, once. */
-let paced = 0, slow = 0;
-function pace(dt) { if (saved.hinted || saved.light) return; paced++; if (dt > .034) slow++; if (paced < 240) return; if (slow / paced > .5) { saved.hinted = true; save(); toast('Not smooth? Try Light glass in Settings'); } paced = slow = 0; }
+/* 120 pictures a second that come unevenly look worse than 60 that come evenly. If the phone cannot hold the fast rate
+   while the glass moves, the app goes to 60. If that is too much as well, it says so once. */
+let paced = [];
+function pace(dt) {
+  if (dt < .003) return; paced.push(dt); if (paced.length < 160) return; const l = paced.sort((a, b) => a - b), quick = l[16], late = l.filter((d) => d > quick * 1.5).length / l.length; paced = [];
+  if (quick < .0125) { if (late > .16 && saved.fast && shell?.rate) { saved.fast = false; save(); shell.rate(60); } }
+  else if (late > .5 && !saved.hinted && !saved.light) { saved.hinted = true; save(); toast('Not smooth? Try Light glass in Settings'); }
+}
+/* Pages nobody looks at are brought up to date in quiet moments, one at a time. */
+let freshJob = 0;
+function freshen() {
+  clearTimeout(freshJob); freshJob = setTimeout(() => {
+    if (finger >= 0 || bound >= 0 || document.hidden || (sheet.v > .01 && sheet.v < .99) || up.v > .02) { freshen(); return; }
+    const n = all.length && TABS.map((t) => t[0]).find((x) => stale.has(x) && (page || x !== TABS[tab][0])); if (n) { render(n); dress(n); freshen(); }
+  }, 280);
+}
 
 /* ---------- What the app remembers ---------- */
 const KEY = 'lilt.v1';
-const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .3, recent: [], real: false, mobile: true, songwords: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .15, recent: [], real: false, mobile: true, songwords: true, fast: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
 const DB = {
   open() { return this.job ||= new Promise((ok, no) => { const r = indexedDB.open('lilt', 1); r.onupgradeneeded = () => { for (const s of ['songs', 'files', 'art']) r.result.createObjectStore(s); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
@@ -259,7 +272,7 @@ function showTab(i) {
   for (const v of document.querySelectorAll('.view')) v.hidden = v !== view();
   if (drawn) dress(name);
   if (view() !== was && !calm.matches) view().animate([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
-  cells(); crown(); layout(); topFade();
+  cells(); crown(); layout(); topFade(); freshen();
 }
 let source = null;
 async function openPage(id, quiet) {
@@ -297,7 +310,7 @@ function fly(p) {
   } else p.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
   [...p.children].slice(2).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 40 + Math.min(i, 4) * 40, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' }));
 }
-const crown = () => { $('c-back').classList.toggle('off', !page); $('c-more').classList.toggle('off', !page || !!SUBS[page]); $('top').classList.toggle('off', !!page); $('top-t').textContent = TABS[tab][1]; };
+const crown = () => { $('c-back').classList.toggle('off', !page); $('c-more').classList.toggle('off', !page || !!SUBS[page]); $('top').classList.toggle('off', !!page); $('top-t').textContent = TABS[tab][1]; crownPane(!!page); };
 function myPhoto() { const k = 'look:me'; $('me').innerHTML = art.has(k) ? `<img alt="" src="${esc(pic(k))}">` : I.me; }
 function go(name, keep) {
   const t = TABS.findIndex((x) => x[0] === name);
@@ -314,26 +327,28 @@ function route(name) {
 }
 addEventListener('hashchange', () => { const n = decodeURIComponent(location.hash.slice(1)) || 'home'; if (n === trail[trail.length - 2]) trail.pop(); else if (n !== trail[trail.length - 1]) trail.push(n); route(n); });
 /* ---------- Glass: the dock ---------- */
-/* Measured from the reference: bar 68, song bar 54, folded 46, 8 between them, a capsule 60 high. */
-const H = 68, h = 46, HM = 54, GAP = 8, LW = 108, LH = 84, PAD = 4;
+/* Measured from the reference: bar 68, song bar 54, folded 46, 8 between them. The mark on a tab is a circle of 60; lifted it
+   is a drop of clear glass of 86, bigger than the bar. */
+const H = 68, h = 46, HM = 54, GAP = 8, LR = 88, REST = 60, FULL = 86, PAD = 4, BIG = 1.12;
 const G = { tabs: new Glass.Pill($('tabs'), H), side: new Glass.Pill($('side'), h), mini: new Glass.Pill($('mini'), HM) };
-for (const id of ['c-back', 'c-more']) new Glass.Pill($(id), 42, { curve: '0.05 .16 .27 .36 .43 .48', soft: 1.8 }).size(42, 42);
-const lensGlass = new Glass.Lens($('lens'), LW, LH, { depth: 13, power: 17, split: .42 });
+const C = ['c-back', 'c-more'].map((id) => { const p = new Glass.Pill($(id), 42); p.size(42, 42); return p; }), pane = new Glass.Sheet($('pane')), cpane = new Glass.Sheet($('cpane'));
+const lensGlass = new Glass.Lens($('lens'), LR, LR, { depth: 12, power: 23, split: .28 });
 let W = 0, X = 0;
 const tw = spring(0, 380, 34), th = spring(H, 420, 36), ink = spring(1, 380, 34, .004), sx = spring(0, 380, 33), sw = spring(h, 360, 33), sa = spring(0, 520, 42, .004), mx = spring(0, 400, 33), my = spring(H + GAP, 360, 32), mw = spring(0, 400, 33), ma = spring(1, 380, 34, .004), mh = spring(HM, 380, 33);
 /* The drop of glass that marks a tab: where it is, how far it is lifted, and how it is stretched right now. */
-const lx = spring(0, 420, 27), up = spring(0, 480, 26, .004), drop = new Jelly(190, 9.5);
-let settle = 0, finger = -1;
+const lx = spring(0, 420, 30), up = spring(0, 420, 27, .003), drop = new Jelly(240, 15);
+let finger = -1, bound = -1, hot = -1;
 const cell = () => (W - PAD * 2) / 5, centre = (i) => PAD + (i + .5) * cell(), nearest = (x) => clamp(Math.floor((x - PAD) / cell()), 0, 4);
 $('ink').lastElementChild.innerHTML = $('zoom').firstElementChild.innerHTML = TABS.map((t) => `<div>${t[2]}<span>${t[1]}</span></div>`).join('');
 $('hit').innerHTML = TABS.map((t, i) => `<button role="tab" aria-label="${t[1]}" data-tab="${i}"></button>`).join('');
-function cells() { for (const r of [$('ink').lastElementChild, $('zoom').firstElementChild]) [...r.children].forEach((c, i) => c.classList.toggle('on', i === tab)); [...$('hit').children].forEach((c, i) => c.setAttribute('aria-selected', i === tab)); $('solo').innerHTML = TABS[tab === 4 ? lastTab : tab][2]; if (tab !== 4) lastTab = tab; }
+const rows = [$('ink').lastElementChild, $('zoom').firstElementChild];
+function cells() { [...rows[0].children].forEach((c, i) => c.classList.toggle('on', i === tab || i === hot)); [...$('hit').children].forEach((c, i) => c.setAttribute('aria-selected', i === tab)); $('solo').innerHTML = TABS[tab === 4 ? lastTab : tab][2]; if (tab !== 4) lastTab = tab; }
 let lastTab = 0;
 const mode = () => small ? 'small' : tab === 4 && !page ? 'search' : 'full';
 function layout(now) {
   const m = mode(), has = !!cur(), full = m === 'full';
   const aim = [[tw, full ? W : h], [th, full ? H : h], [ink, full ? 1 : 0], [sx, m === 'search' ? h + GAP : W - h - (full ? 7 : 0)], [sw, m === 'search' ? W - h - GAP : h], [sa, full ? 0 : 1], [mx, m === 'small' ? h + GAP : 0], [my, full ? H + GAP : m === 'search' ? h + GAP : 0], [mw, m === 'small' ? W - (h + GAP) * 2 : W], [ma, has ? 1 : 0], [mh, m === 'small' ? h : HM]];
-  if (full) lx.to = finger < 0 ? centre(tab) : lx.to; else up.to = 0;
+  if (full) { if (finger < 0 && bound < 0) lx.to = centre(tab); } else { up.to = 0; bound = -1; }
   for (const [s, v] of aim) now ? s.jump(v) : s.to = v;
   if (now) lx.jump(centre(tab));
   $('hit').style.display = full ? '' : 'none'; $('solo').style.pointerEvents = full ? 'none' : ''; $('solo').tabIndex = full ? -1 : 0; $('side').style.pointerEvents = full ? 'none' : ''; $('q').tabIndex = m === 'search' ? 0 : -1; $('q').style.pointerEvents = m === 'search' ? '' : 'none'; $('q').disabled = m !== 'search';
@@ -343,60 +358,97 @@ const px = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio;
 const show = (el, a) => { const v = a > .012 ? 'visible' : 'hidden'; if (el.style.visibility !== v) el.style.visibility = v; if (el.dataset.a !== a.toFixed(2)) { el.dataset.a = a.toFixed(2); el.style.opacity = a > .995 ? '' : a.toFixed(3); } };
 const at = (el, x, y, more = '') => { const t = `translate3d(${px(x)}px,${px(y)}px,0)${more}`; if (el.dataset.t !== t) el.style.transform = el.dataset.t = t; };
 let holed = false;
+/* When nothing changes its shape, one sheet of glass does the work of all pieces. */
+const parts = [tw, th, ink, sx, sw, sa, mx, my, mw, ma, mh];
+let paneJob = 0, paned = false;
+function gather() {
+  const still = sheet.v === 0 && parts.every((s) => s.still);
+  if (!still) { clearTimeout(paneJob); paneJob = 0; if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); } return; }
+  if (paned || paneJob) return;
+  paneJob = setTimeout(() => {
+    paneJob = 0; if (sheet.v !== 0 || !parts.every((s) => s.still)) return;
+    const R = Math.round, all2 = R(Math.max(th.v, my.v + mh.v)), box = (x, y, w, b) => [R(x), all2 - R(y) - R(b), R(w), R(b)], l = [box(0, 0, clamp(tw.v, h, W), th.v)]; if (ma.v > .5) l.push(box(mx.v, my.v, Math.max(120, mw.v), mh.v)); if (sa.v > .5) l.push(box(sx.v, 0, Math.max(h, sw.v), h));
+    if (pane.show(W, all2, l)) { paned = true; for (const k in G) G[k].rest(true); }
+  }, 90);
+}
+/* The two round buttons of a page share one as well. */
+function crownPane(on) { const ok = on && cpane.show(vw, 42, [[14, 0, 42, 42], ...($('c-more').classList.contains('off') ? [] : [[vw - 56, 0, 42, 42]])]); if (!on) cpane.hide(); for (const p of C) p.rest(!!ok || !on); }
+const put = (el, name, v) => { if (el[name] !== v) { el[name] = v; return true; } return false; };
 function drawDock() {
-  const away = clamp(sheet.v, 0, 1), u = clamp(up.v, 0, 1.12), t = clamp(u, 0, 1), down = away * 150, i = clamp(ink.v, 0, 1);
-  /* Thrown fast, the drop is drawn out long and flat. When it lands it swings back, narrower and taller than at rest. */
-  drop.feel(Math.abs(lx.s) / 1500 * t);
-  /* The whole bar gives way to the drop: it grows a little and leans with it. */
-  const give = t * (7 + 9 * Math.max(0, drop.q.v)), lean = ((lx.v - W / 2) / W) * 12 * t, k = 1 + give / W, x0 = lean - give / 2;
-  G.tabs.size(clamp(tw.v, h, W + 6) + give, th.v); at($('tabs'), x0, down);
-  at($('ink'), x0, down - Math.min(0, th.v - H), k > 1.0005 ? ` scale(${k.toFixed(4)},1)` : ''); show($('ink'), smooth(.45, 1, i));
+  const away = clamp(sheet.v, 0, 1), u = clamp(up.v, 0, 1.15), t = clamp(u, 0, 1), down = away * 150, i = clamp(ink.v, 0, 1);
+  gather();
+  G.tabs.size(clamp(tw.v, h, W), th.v); at($('tabs'), 0, down);
+  at($('ink'), 0, down - Math.min(0, th.v - H)); show($('ink'), smooth(.45, 1, i));
   show($('solo'), 1 - smooth(0, .55, i)); at($('solo'), 0, down);
   G.side.size(Math.max(h, sw.v), h); at($('side'), sx.v, down); show($('side'), clamp(sa.v, 0, 1));
-  $('q').style.opacity = $('clear').style.opacity = smooth(150, 250, sw.v);
-  G.mini.size(Math.max(120, mw.v), mh.v); at($('mini'), mx.v, -my.v); { const k = clamp((mh.v - h) / (HM - h), 0, 1).toFixed(3); if ($('mini').dataset.k !== k) $('mini').style.setProperty('--k', $('mini').dataset.k = k); } show($('mini'), clamp(ma.v, 0, 1) * (1 - smooth(.06, .2, away)));
-  const nx = smooth(W - 90, W - 20, mw.v), n = $('m-next'); n.style.opacity = nx; n.style.width = nx * 42 + 'px';
-  /* At rest: a soft dark capsule. Lifted: clear glass. One turns into the other. */
-  const fw = Math.min(cell(), 92), rest = clamp(lx.v, PAD + fw / 2, W - PAD - fw / 2), cx = W / 2 + (mix(rest, lx.v, t) - W / 2) * k + lean, w = mix(fw, cell() * 1.32, u) * mix(1, 1 + (drop.wide - 1) * .9, t), v = mix(60, 67, u) * mix(1, 1 + (drop.tall - 1) * .5, t);
-  if ($('frost').dataset.w !== fw.toFixed(1)) $('frost').style.width = ($('frost').dataset.w = fw.toFixed(1)) + 'px';
-  at($('frost'), cx - fw / 2, down, ` scale(${(w / fw).toFixed(4)},${(v / 60).toFixed(4)})`); show($('frost'), clamp(1 - t * 1.25, 0, 1) * smooth(.55, 1, i));
-  const on = u > .02 && i > .4, a = w / LW, b = v / LH;
-  lensGlass.lift(on ? u : 0);
+  const f = smooth(150, 250, sw.v).toFixed(2); if (put($('q'), '_o', f)) $('q').style.opacity = $('clear').style.opacity = f;
+  G.mini.size(Math.max(120, mw.v), mh.v); at($('mini'), mx.v, -my.v); { const k = clamp((mh.v - h) / (HM - h), 0, 1).toFixed(3); if (put($('mini'), '_k', k)) $('mini').style.setProperty('--k', k); }
+  show($('mini'), clamp(ma.v, 0, 1) * (1 - smooth(.06, .2, away)));
+  const nx = smooth(W - 90, W - 20, mw.v).toFixed(2), n = $('m-next'); if (put(n, '_n', nx)) { n.style.opacity = nx; n.style.width = nx * 42 + 'px'; }
+  /* A drop keeps its volume: moving, it is drawn out a little along its way and gets flatter by as much. */
+  drop.feel(Math.abs(lx.s) / 2200 * t); const q = clamp(drop.q.v, -.6, 1) * t, wide = 1 + .13 * q, tall = 1 - .10 * q, d = mix(REST, FULL, u), w = d * wide, v = d * tall, cx = lx.v;
+  const on = u > .02 && i > .4, clear = smooth(.10, .62, u), a = w / LR, b = v / LR;
+  /* At rest: a round, frosted, brighter spot. Lifted: clear glass. They melt into each other. */
+  at($('frost'), cx - REST / 2, down, ` scale(${(w / REST).toFixed(4)},${(v / REST).toFixed(4)})`); show($('frost'), (1 - clear) * smooth(.55, 1, i));
+  lensGlass.lift(on ? 1 : 0);
   if (on) {
-    const place = ` scale(${a.toFixed(4)},${b.toFixed(4)})`, z = mix(1, 1.06, t);
-    at($('lens'), cx - LW / 2, down, place); at($('zoom'), cx - LW / 2, down, place); $('lens').style.opacity = smooth(0, .3, u).toFixed(3);
-    $('zoom').style.visibility = 'visible';
-    const m = (cx - x0) / k, c = $('zoom').firstElementChild, at0 = m - PAD; c.style.width = W - PAD * 2 + 'px'; c.style.transformOrigin = `${at0}px 34px`; c.style.transform = `translateX(${LW / 2 - at0}px) scale(${(z * k / a).toFixed(4)},${(z / b).toFixed(4)})`;
+    const place = ` scale(${a.toFixed(4)},${b.toFixed(4)})`, z = mix(1, BIG, t) / BIG, x = (cx - PAD) * BIG;
+    at($('lens'), cx - LR / 2, down, place); at($('zoom'), cx - LR / 2, down, place); if (put($('lens'), '_o', clear.toFixed(2))) { $('lens').style.opacity = clear.toFixed(2); $('zoom').style.opacity = smooth(0, .3, u).toFixed(2); }
+    if ($('zoom').style.visibility !== 'visible') $('zoom').style.visibility = 'visible';
+    /* The row inside the drop is drawn larger from the start, so it is only moved here and stays sharp. */
+    rows[1].style.transform = `translate3d(${(LR / 2 - x * z / a).toFixed(2)}px,${(LR / 2 - H / 2 * BIG * z / b).toFixed(2)}px,0) scale(${(z / a).toFixed(4)},${(z / b).toFixed(4)})`;
     /* What the drop covers is cut out of the normal row, so no icon shows twice. */
-    const rx = w / 2 / k, ry = v / 2, q = Math.min(rx, ry), l = m - rx, r = m + rx, o = 34 - ry, e = 34 + ry;
-    $('ink').style.clipPath = `path(evenodd,"M-20 -20H${W + 20}V90H-20ZM${(l + q).toFixed(1)} ${o.toFixed(1)}H${(r - q).toFixed(1)}A${q.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(r - q).toFixed(1)} ${e.toFixed(1)}H${(l + q).toFixed(1)}A${q.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(l + q).toFixed(1)} ${o.toFixed(1)}Z")`; holed = true;
-    $('glow').style.opacity = t;
-  } else if (holed) { holed = false; $('ink').style.clipPath = ''; $('zoom').style.visibility = 'hidden'; $('glow').style.opacity = 0; }
+    const rx = (w / 2).toFixed(1), ry = (v / 2).toFixed(1), l = (cx - w / 2).toFixed(1), r = (cx + w / 2).toFixed(1);
+    $('ink').style.clipPath = `path(evenodd,"M-30 -30H${W + 30}V98H-30ZM${l} 34A${rx} ${ry} 0 0 1 ${r} 34A${rx} ${ry} 0 0 1 ${l} 34Z")`; holed = true;
+    if (put($('glow'), '_o', t.toFixed(2))) $('glow').style.opacity = t.toFixed(2);
+  } else if (holed) { holed = false; $('ink').style.clipPath = ''; $('zoom').style.visibility = 'hidden'; $('glow').style.opacity = 0; $('glow')._o = ''; }
 }
+/* Every tab has a small movement of its own when it is reached, part by part, timed after the recording. */
+const bob = (e, y, o) => e?.animate(y.map((v, i) => ({ transform: `translateY(${v}px)`, offset: [0, .2, .5, .76, 1][i], easing: 'cubic-bezier(.4,0,.4,1)' })), { fill: 'backwards', ...o });
+const MOVES = [
+  (g) => g.animate([{ transform: 'none' }, { transform: 'translateY(-3px) scale(1.05)', offset: .38 }, { transform: 'translateY(.8px) scale(.985)', offset: .72 }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.35,0,.35,1)' }),
+  (g) => [1, .78, .55, .38].forEach((k, i) => bob(g.querySelector('.p' + i), [0, 4 * k, -4.400 * k, 1.300 * k, 0], { duration: 640, delay: i * 38 })),
+  (g) => {
+    const o = { duration: 640, easing: 'cubic-bezier(.4,0,.3,1)' }, [a, b, c] = [0, 1, 2].map((i) => g.querySelector('.p' + i)); for (const e of [a, b]) e.style.transformOrigin = '50% 100%';
+    /* The cards behind roll up and away, the front one follows, and new ones grow from behind it. */
+    a.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-3.400px) scale(.86,1.900)', opacity: 1, offset: .16 }, { transform: 'translateY(-4.600px) scale(.7,.5)', opacity: 0, offset: .28 }, { transform: 'translateY(5px) scale(1.2,.2)', opacity: 0, offset: .62 }, { transform: 'translateY(-.7px) scale(1,1.1)', opacity: 1, offset: .84 }, { transform: 'none', opacity: 1 }], o);
+    b.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-2.800px) scale(.92,2)', opacity: 1, offset: .18 }, { transform: 'translateY(-5px) scale(.66,1)', opacity: 1, offset: .34 }, { transform: 'translateY(-5.500px) scale(.6,.2)', opacity: 0, offset: .44 }, { transform: 'translateY(3px) scale(1.1,.2)', opacity: 0, offset: .52 }, { transform: 'translateY(-.6px) scale(1,1.2)', opacity: 1, offset: .74 }, { transform: 'none', opacity: 1 }], o);
+    c.animate([{ transform: 'none' }, { transform: 'translateY(-3px)', offset: .34 }, { transform: 'translateY(-2.600px)', offset: .5 }, { transform: 'translateY(.7px)', offset: .78 }, { transform: 'none' }], o);
+  },
+  (g) => [[2, 84], [1, 26], [3, 0], [0, 112]].forEach(([p, w]) => bob(g.querySelector('.p' + p), [0, -3.300, 2.400, -.7, 0], { duration: 600, delay: w })),
+  (g) => g.animate([0, -13, 9, -4, 0].map((r, i) => ({ transform: `rotate(${r}deg) translate(${[0, -1.500, 1, 0, 0][i]}px,${[0, -1.200, .4, 0, 0][i]}px)` })), { duration: 560, easing: 'cubic-bezier(.4,0,.4,1)' }),
+];
+function ping(i) { if (calm.matches) return; for (const r of rows) { const g = r.children[i]?.querySelector('svg'); if (g) MOVES[i](g); } }
 const tickle = (n) => { if (!saved.haptic) return; if (shell) { shell.tick(); return; } try { navigator.vibrate?.(n); } catch { /* no motor */ } };
-frames.add((dt, now) => {
+frames.add((dt) => {
   pace(dt); drawDock(); drawPlayer();
-  /* The drop stays glass until it has arrived and swung out. */
-  if (settle && finger < 0 && now > settle && Math.abs(lx.v - lx.to) < 1.5 && Math.abs(lx.s) < 60) { settle = 0; up.to = 0; }
-  return !!settle;
+  /* The drop has arrived. Now, while nothing moves, the page changes; then the drop comes down and the icon plays. */
+  if (bound >= 0 && finger < 0 && Math.abs(lx.v - lx.to) < 1.6 && Math.abs(lx.s) < 90) { const i = bound; bound = -1; land(i); }
+  return bound >= 0;
 });
+function land(i) {
+  const stay = i === tab && !page; hot = -1; if (stay) { cells(); view().scrollTo({ top: 0, behavior: 'smooth' }); } else go(TABS[i][0]);
+  const down = () => { ping(i); setTimeout(() => { if (finger < 0 && bound < 0) { up.set(300, 25); up.to = 0; wake(); } }, stay ? 40 : 90); };
+  requestAnimationFrame(() => requestAnimationFrame(down));
+}
 { /* Holding, dragging and throwing the drop. */
-  const hit = $('hit'); let x0 = 0, grab = 0, moved = false, over = 0, was = 0, wasT = 0, vel = 0;
-  const where = (e) => e.clientX - X, light = (e) => { $('glow').style.setProperty('--gx', where(e) + 'px'); $('glow').style.setProperty('--gy', e.clientY - hit.getBoundingClientRect().top + 'px'); };
-  hit.addEventListener('pointerdown', (e) => { if (finger >= 0 || e.button) return; finger = e.pointerId; hit.setPointerCapture(finger); x0 = was = where(e); wasT = e.timeStamp; vel = 0; moved = false; over = tab; light(e); grab = Math.abs(x0 - lx.v) < cell() * .7 ? lx.v - x0 : 0; lx.set(420, 30); if (!grab) lx.to = centre(nearest(x0)); up.to = 1; wake(); });
+  const hit = $('hit'); let x0 = 0, grab = 0, moved = false, over = 0, was = 0, wasT = 0, vel = 0, top = 0;
+  const where = (e) => e.clientX - X, light = (e) => { $('glow').style.transform = `translate3d(${(where(e) - W).toFixed(0)}px,${(e.clientY - top - H).toFixed(0)}px,0)`; };
+  const lit = (i) => { if (hot !== i) { hot = i; cells(); } };
+  hit.addEventListener('pointerdown', (e) => { if (finger >= 0 || e.button) return; finger = e.pointerId; bound = -1; hit.setPointerCapture(finger); top = hit.getBoundingClientRect().top; x0 = was = where(e); wasT = e.timeStamp; vel = 0; moved = false; over = nearest(x0); light(e); grab = Math.abs(x0 - lx.v) < cell() * .7 ? lx.v - x0 : 0; lx.set(520, 37); if (!grab) { lx.to = centre(over); lit(over); } up.set(420, 27); up.to = 1; wake(); });
   hit.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== finger) return; light(e); const x = where(e), dt = e.timeStamp - wasT;
+    if (e.pointerId !== finger) return; const x = where(e), dt = e.timeStamp - wasT;
     if (dt > 6) { vel = mix(vel, (x - was) / dt, .6); was = x; wasT = e.timeStamp; }
-    if (!moved && Math.abs(x - x0) > 5) { moved = true; lx.set(1300, 62); }
-    if (!moved) return;
-    const want = x + grab, lo = centre(0), hi = centre(4), past = Math.max(lo - want, want - hi, 0); lx.to = clamp(want, lo, hi) + (want < lo ? -1 : 1) * 24 * (1 - Math.exp(-past / 60));
+    if (!moved && Math.abs(x - x0) > 5) { moved = true; hot = -1; cells(); lx.set(1500, 70); }
+    if (!moved) return; light(e);
+    const want = x + grab, lo = centre(0), hi = centre(4), past = Math.max(lo - want, want - hi, 0); lx.to = clamp(want, lo, hi) + (want < lo ? -1 : 1) * 22 * (1 - Math.exp(-past / 60));
     const n = nearest(lx.to); if (n !== over) { over = n; tickle(8); } wake();
   });
   const end = (e) => {
     if (e.pointerId !== finger) return; finger = -1; if (e.timeStamp - wasT > 80) vel = 0;
-    /* Let go while moving and it flies on, the faster the further, and bounces softly into place. */
-    const i = e.type === 'pointercancel' ? tab : nearest(moved ? clamp(lx.to + vel * 95, PAD, W - PAD - 1) : where(e)); lx.set(300, 21); lx.s = clamp(moved ? vel * 1000 : lx.s, -4200, 4200); lx.to = centre(i); settle = performance.now() + (moved ? 90 : 210);
-    if (i === tab && !page) { view().scrollTo({ top: 0, behavior: 'smooth' }); wake(); } else { tickle(10); setTimeout(() => go(TABS[i][0]), i === 4 ? 170 : 0); wake(); }
+    /* Let go while moving and it flies on, the faster the further, runs past its place a little and comes back. */
+    const i = e.type === 'pointercancel' ? tab : nearest(moved ? clamp(lx.to + vel * 95, PAD, W - PAD - 1) : where(e));
+    if (moved) { lx.set(260, 21); lx.s = clamp(vel * 1000, -3600, 3600); } else lx.set(520, 37); lx.to = centre(i); lit(i); if (i !== tab) tickle(10); bound = i; wake();
   };
   hit.addEventListener('pointerup', end); hit.addEventListener('pointercancel', end);
   hit.addEventListener('click', (e) => { if (!e.detail && e.target.dataset.tab) go(TABS[+e.target.dataset.tab][0]); });
@@ -409,7 +461,11 @@ $('clear').onclick = (e) => { e.preventDefault(); $('q').value = ''; $('clear').
 
 /* Scrolling down folds the dock into one row; scrolling up opens it again. */
 let run = 0, wasY = 0, wasView = null;
-function topFade() { const v = view(), art = page && !SUBS[page]; $('fade').classList.toggle('off', !!(art && v.querySelector('.poster') && v.scrollTop < side * .5)); $('fade').style.setProperty('--fd', art ? $('page').style.getPropertyValue('--pd') || '#000' : '#000'); }
+function topFade() {
+  const v = view(), art = page && !SUBS[page], off = v.scrollTop < 6 || !!(art && v.scrollTop < side * .5 && v.querySelector('.poster')), c = art ? $('page').style.getPropertyValue('--pd') || '#000' : '#000', f = $('fade');
+  if (put(f, '_off', off)) f.classList.toggle('off', off); if (put(f, '_c', c)) f.style.setProperty('--fd', c);
+}
+const mistNow = () => { const f = $('fade'); if (!saved.light) Glass.mist(f.firstElementChild, f.offsetHeight || 108); else f.firstElementChild.style.backdropFilter = 'none'; };
 document.addEventListener('scroll', (e) => {
   const v = e.target; if (!v.classList?.contains('view') || v !== view()) return;
   const y = v.scrollTop, d = v === wasView ? y - wasY : 0; wasView = v; wasY = y; topFade();
@@ -475,7 +531,7 @@ async function face(s) {
   if (!shell && 'mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || '', artwork: [{ src: new URL(pic(s.ak, 1), location.href).href, sizes: '512x512' }] });
   const c = await colours(s.ak); if (job !== faceJob) return;
   const r = document.documentElement.style; r.setProperty('--tint', c.tint); r.setProperty('--deep', c.deep); r.setProperty('--ink', c.ink); $('player').style.setProperty('--pl', c.deep);
-  setTimeout(() => { if (job === faceJob) void wear(s.ak); }, sheet.v > .1 ? 0 : 260);
+  setTimeout(() => { if (job === faceJob) void wear(s.ak); }, sheet.v > .1 ? 0 : 260); freshen();
 }
 /* Puts the poster of a song on the player. The old one stays underneath until the new one is there. */
 let coat = '', coatDone = 0;
@@ -740,14 +796,20 @@ function customise(id) {
   const start2 = async () => { if (page !== id) { go(id); await new Promise((r) => setTimeout(r, 420)); } await build(); $('page').scrollTo({ top: side * .62, behavior: 'smooth' }); };
   void start2();
 }
-$('photo').onchange = async (e) => {
-  const f = e.target.files[0], id = photoFor; e.target.value = ''; if (!f || !id) return;
+$('photo').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && photoFor) void usePhoto(f, photoFor); };
+async function usePhoto(f, id) {
   try { const full = await shrink(f, 1200), thumb = await shrink(full, 300); await DB.run('art', 'readwrite', (s) => s.put({ full, thumb }, 'look:' + id)).catch(() => toast('Kept only until you close VORTX')); art.set('look:' + id, { full: URL.createObjectURL(full), thumb: URL.createObjectURL(thumb) }); }
   catch { toast('This picture could not be read'); return; }
   if (id === 'me') { myPhoto(); if ($('sheet').dataset.is === 'settings' && document.body.classList.contains('sheeted')) settings(); return; }
   if (saved.looks[id]?.hue != null) { delete saved.looks[id].hue; save(); }
   if (id.startsWith('album-')) newCover(id.slice(6), true); else { stale.add('home'); if (page === id) await openPage(id, true); }
   if (document.body.classList.contains('open-view')) customise(id); else toast('New cover set');
+}
+/* A picture shared to VORTX from another app: for the song it was looked up for, or the one that plays. */
+window.__shared = async () => {
+  let b; try { b = await (await fetch('shared?' + Date.now())).blob(); } catch { return; } const w = saved.coverFor, s = cur(), id = w && Date.now() - w.at < 30 * 60e3 ? w.id : ''; delete saved.coverFor; save();
+  if (id) { void usePhoto(b, id); return; }
+  ask(`<h3>Use this picture</h3><div class="body">${s ? opt('album-' + s.ak, I.songs, `As the cover of “${esc(s.title)}”`) : ''}${saved.lists.map((u) => opt('list-' + u.id, I.lists, 'For ' + esc(u.name))).join('')}${opt('me', I.me, 'As my photo')}</div>`, (a) => { shut(); void usePhoto(b, a); });
 };
 /* ⋯ on an album or playlist */
 function pageMenu(id) {
@@ -759,7 +821,7 @@ function pageMenu(id) {
 }
 function coverSheet(s) {
   const id = 'album-' + s.ak, own = art.has('look:' + id);
-  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.album || s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${opt('photo', I.image, 'Choose a photo')}${shell ? opt('find', I.search, 'Find it online') : ''}${own ? opt('plain', I.cross, 'Remove my photo') : ''}</div>`, (a) => { shut(); if (a === 'photo') { photoFor = id; $('photo').click(); } if (a === 'find') findCover(s.ak); if (a === 'plain') { art.delete('look:' + id); void DB.run('art', 'readwrite', (x) => x.delete('look:' + id)).catch(() => {}); newCover(s.ak, true); } });
+  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.album || s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${shell ? opt('find', I.search, 'Find it online') : ''}${opt('photo', I.image, 'Choose a photo')}${shell?.web ? opt('web', I.explore, 'Pick one from the web<small>Opens a picture search. Share the picture you like to VORTX</small>') : ''}${own ? opt('plain', I.cross, 'Remove my photo') : ''}</div>`, (a) => { shut(); if (a === 'photo') { photoFor = id; $('photo').click(); } if (a === 'find') findCover(s.ak); if (a === 'web') { saved.coverFor = { id, at: Date.now() }; save(); const w = wanted(albums.get(s.ak)); shell.web(`${w.al || w.t} ${w.a} album cover`); } if (a === 'plain') { art.delete('look:' + id); void DB.run('art', 'readwrite', (x) => x.delete('look:' + id)).catch(() => {}); newCover(s.ak, true); } });
 }
 
 /* ---------- Settings ---------- */
@@ -771,7 +833,7 @@ function settings() {
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
     <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) : ''}</div>
     <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
-    <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
+    <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${shell ? sw1('fast', 'Fastest screen rate', 'Turns itself off when 60 looks smoother on this phone') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
     <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB.' : ''}</div></div>`, (a) => {
     if (a === 'add') { shut(); $('files').click(); }
@@ -783,7 +845,7 @@ function settings() {
     if (a === 'wipe') ask(`<h3>Remove all ${own} songs from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 files stay on your phone. Playlists lose these songs.</div>${opt('yes', I.bin, 'Remove all')}${opt('no', I.back, 'Keep them')}</div>`, (x) => { shut(); if (x === 'yes') void remove([...songs.values()].filter((s) => !s.sample).map((s) => s.id)); });
   });
   $('sheet').dataset.is = 'settings';
-  const done = { light: (v) => { Glass.light = v; }, fps: meter, samples: refresh, online: netRules, mobile: netRules, real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
+  const done = { light: (v) => { Glass.light = v; paned = false; for (const k in G) G[k].rest(false); pane.hide(); mistNow(); crownPane(!!page); wake(); }, fps: meter, samples: refresh, online: netRules, mobile: netRules, fast: (v) => shell?.rate?.(v ? 120 : 60), real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
   for (const t of $('sheet').querySelectorAll('.tg')) { const k = t.dataset.key; Motion.toggle(t, !!saved[k], (v) => { saved[k] = v; save(); tickle(8); done[k]?.(v); }); t.parentNode.addEventListener('click', (e) => { if (!t.contains(e.target)) live.get(t).flip(); }); t.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); live.get(t).flip(); } }); }
   Motion.slider($('tinted'), { value: saved.tinted, input: (v) => tint(v), up: (v) => { saved.tinted = +v.toFixed(3); save(); } });
 }
@@ -827,8 +889,8 @@ const tidy = (t) => String(t || '').replace(/_/g, ' ').replace(/\b(?:www\.)?[\w-
 const leader = (a) => /^unknown artist$/i.test(a) ? '' : tidy(a).split(/\s*(?:,|;|\/|&|\bx\b|\bvs\.?\b|\bfeat\.?|\bft\.?)\s*/i)[0].trim();
 /* "Kesariya - Brahmastra" and "Kesariya (From "Brahmastra")" also name the film, which is the album. */
 const wanted = (a) => { const s = a.songs[0], cut = tidy(s.title).split(/\s+-\s+/), from = /\bfrom\s+["“'‘]?([^"”'’)\]]+)/i.exec(s.title) || (cut[1] && [0, cut[1]]); return { k: a.key, ids: a.songs.map((x) => x.id), t: cut[0] || s.title, a: leader(s.albumArtist && !/various/i.test(s.albumArtist) ? s.albumArtist : s.artist), al: tidy(s.album || from?.[1] || '').replace(/\s*[([].*$/, ''), d: Math.round(s.dur || 0) }; };
-let found2 = [0, 0, 0]; const coverNews = () => found2[1] ? found2[2] ? `Looking: ${found2[0]} of ${found2[1]} checked` : `${found2[0]} of ${found2[1]} checked` : 'One after the other, newest first';
-window.__covers = (did, of, on) => { found2 = [did, of, on]; const e = $('cv'); if (e) e.textContent = coverNews(); };
+let found2 = [0, 0, 0]; const coverNews = () => found2[1] ? `${found2[2] ? 'Looking: ' : ''}${found2[0]} of ${found2[1]} checked, ${found2[3] || 0} new` : 'One after the other, newest first';
+window.__covers = (did, of, on, fresh) => { found2 = [did, of, on, fresh]; const e = $('cv'); if (e) e.textContent = coverNews(); };
 function wantCovers() { if (!shell?.covers || !saved.online || !all.length) return; shell.covers(JSON.stringify([...albums.values()].sort((a, b) => b.added - a.added).map(wanted))); }
 function findCover(k, quiet) { const a = albums.get(k); if (!a) return; if (!shell?.cover) { if (!quiet) toast('Covers are looked up in the Android app'); return; } if (!quiet) toast('Looking for a sharper cover', true); shell.cover(JSON.stringify(wanted(a)), !quiet); }
 /* A cover changed: show it everywhere it is on the screen. */
@@ -840,7 +902,7 @@ function newCover(k) {
 }
 window.__cover = (k, what, asked) => {
   if (what === 'new') { const id = albums.get(k)?.songs[0].id.slice(2); if (id) { const v = Date.now().toString(36); art.set(k, { full: `art/${id}?big&${v}`, thumb: `art/${id}?${v}` }); newCover(k); } }
-  if (asked) toast({ new: 'New cover', none: 'Nothing better online. You can choose your own photo', offline: 'No internet right now', good: 'This cover is already sharp' }[what] || 'Done');
+  if (asked) toast({ new: 'New cover', none: 'Not found online. Hold the song, Change the cover, Pick one from the web', offline: 'No internet right now', good: 'This cover is already sharp' }[what] || 'Done');
 };
 
 /* ---------- Songs on the phone ---------- */
@@ -936,13 +998,14 @@ let meterOn = false; function meter() { $('fps').hidden = !saved.fps; if (saved.
 let inset = 14;
 function fit() {
   const was = vw + 'x' + vh; vw = innerWidth; vh = innerHeight; W = Math.round(Math.min(vw - 41, 430)); X = Math.round((vw - W) / 2); const d = $('dock').style; d.left = X + 'px'; inset = parseFloat(getComputedStyle($('dock')).bottom) || 14;
-  $('ink').style.width = $('hit').style.width = W + 'px'; side = Math.round(Math.min(vw, vh * .6));
+  $('ink').style.width = $('hit').style.width = W + 'px'; $('zoom').style.setProperty('--w', W + 'px'); side = Math.round(Math.min(vw, vh * .6));
   const u = clamp(vw / 360, .86, 1.18), clear = sat();
   /* Upright: the cover fills the width, and gives up height only when the controls would not fit. */
   wide = vw > vh; artW = vw; artX = 0; artY = Math.round(Math.max(clear, 20)); artH = Math.round(clamp(vh - artY - 330 * u, vw * .6, vw));
   /* On its side: cover on the left, controls on the right. */
   if (wide) { artW = artH = Math.round(Math.min(vh - 90, vw * .44)); artX = Math.round(vw * .05); artY = Math.round((vh - artH) / 2); }
   $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = wide ? artX + artW + 16 + 'px' : ''; $('p-small').style.left = wide ? artX + artW + 40 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
+  mistNow(); pane.key = cpane.key = ''; if (page) crownPane(true); if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); }
   const a = $('p-art').style; a.width = artW + 'px'; a.height = artH + 'px'; layout(true);
   if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { TABS.forEach((t) => stale.add(t[0])); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); if (timed) { measure2(); set3(true); } }
 }
@@ -969,7 +1032,7 @@ async function boot() {
     if (list.length || looks) { myPhoto(); refresh(); layout(true); }
   } catch (e) { console.warn('Nothing can be kept on this device', e); }
   if (first && first !== 'home') { if (TABS.some((t) => t[0] === first)) go(first); else if (first !== 'player' && (SUBS[first] || group(first))) { trail = ['home', first]; route(first); } else go('home'); }
-  meter(); document.documentElement.dataset.ready = '1'; shell?.ready();
+  meter(); freshen(); if (shell && !saved.fast) shell.rate?.(60); document.documentElement.dataset.ready = '1'; shell?.ready();
 }
 void boot();
 }

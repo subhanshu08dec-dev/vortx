@@ -2,6 +2,12 @@
 
 The app shows the points of the newest version when it offers an update.
 
+## 1.3.0
+- Glass rebuilt after the video: a round, clear drop with a real reflection
+- Every tab icon has its own small animation
+- Much less work for the phone, so it runs smoother
+- Covers found in India too, and you can share a picture to VORTX as a cover
+
 ## 1.2.1
 - Updates now come straight from the project on GitHub
 

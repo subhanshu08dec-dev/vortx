@@ -5,7 +5,7 @@
 A music player for the MP3 files on your phone. Covers fill the screen and melt away in a progressive blur, and every page takes its colours from its picture. The tab bar, buttons, switches and sliders are liquid glass that bends what is behind it.
 
 - Finds the songs on the phone by itself. The files stay on the phone.
-- Finds sharp covers by song name: Deezer, MusicBrainz with the Cover Art Archive, TheAudioDB. Can be turned off. For personal use only.
+- Finds sharp covers by song name: Deezer, MusicBrainz with the Cover Art Archive, TheAudioDB. Can be turned off. For personal use only. A picture shared to VORTX from another app becomes a cover too.
 - Playlists and albums with your own photo, title font, layout and colour.
 - Lyrics from the song's file, from LRCLIB, or pasted in. They fill word by word with the song.
 - Radio: endless mixes from your own songs.
@@ -30,7 +30,7 @@ If the secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` are set, GitHub also bu
 
 | Folder | What is in it |
 |---|---|
-| `web/glass.js` | The glass. Three small pictures bend a pill of any size, so nothing is drawn again while it moves. |
+| `web/glass.js` | The glass. One sheet bends what is behind the whole bar; a round lens follows the finger. |
 | `web/switch.js` | The switch, worked out point by point. |
 | `web/motion.js` | Springs, the soft glass drop, the switch and the slider. |
 | `web/poster.js` | Covers that melt away: the progressive blur. |

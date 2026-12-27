@@ -41,9 +41,9 @@ final class Finder {
   /** A cover inside the file that is at least this big is good enough. */
   private static final int SHARP = 800;
   private static final ArrayDeque<JSONObject> first = new ArrayDeque<>(), rest = new ArrayDeque<>();
-  private static boolean busy;
+  private static boolean busy, quick;
   static volatile boolean on = true, mobile = true;
-  private static int did, of;
+  private static int did, of, fresh;
 
   private static SharedPreferences notes(Context c) { return c.getSharedPreferences("covers", 0); }
   private static File file(Context c, String key) { return new File(new File(c.getFilesDir(), "covers"), key.replaceAll("[^A-Za-z0-9_-]", "") + ".jpg"); }
@@ -53,7 +53,7 @@ final class Finder {
   /** The whole library, newest first. */
   static synchronized void all(Context c, String json) {
     rest.clear();
-    try { JSONArray l = new JSONArray(json); for (int i = 0; i < l.length(); i++) rest.add(l.getJSONObject(i)); did = 0; of = rest.size(); } catch (JSONException e) { Log.w("VORTX", "covers", e); }
+    try { JSONArray l = new JSONArray(json); for (int i = 0; i < l.length(); i++) rest.add(l.getJSONObject(i)); did = 0; fresh = 0; of = rest.size(); } catch (JSONException e) { Log.w("VORTX", "covers", e); }
     start(c);
   }
   /** One song now: the one that plays, or the one the person asked for. */
@@ -61,25 +61,29 @@ final class Finder {
     try { first.add(new JSONObject(json).put("asked", asked)); } catch (JSONException e) { Log.w("VORTX", "cover", e); }
     start(c);
   }
-  private static synchronized JSONObject take(Context c) {
-    JSONObject o = first.poll();
-    if (o == null && on && free(c) && (o = rest.poll()) != null) did++;
-    if (o == null) busy = false;
+  private static synchronized JSONObject take(Context c, boolean now) {
+    JSONObject o = null;
+    if (now) o = first.poll(); else if (on && free(c) && (o = rest.poll()) != null) did++;
+    if (o == null) { if (now) quick = false; else busy = false; }
     return o;
   }
   private static synchronized void stop() { rest.clear(); }
+  /** Two lanes, so the song that plays never waits for the long list. */
   private static void start(Context c) {
-    if (busy) return;
-    busy = true;
+    if (!quick && !first.isEmpty()) { quick = true; lane(c, true); }
+    if (!busy && !rest.isEmpty()) { busy = true; lane(c, false); }
+  }
+  private static void lane(Context c, boolean now) {
     Thread t = new Thread(() -> {
-      for (JSONObject o; (o = take(c)) != null; ) {
+      for (JSONObject o; (o = take(c, now)) != null; ) {
         boolean asked = o.optBoolean("asked");
         String what;
-        try { what = find(c, o, asked); } catch (IOException e) { what = "offline"; stop(); } catch (JSONException | RuntimeException e) { Log.w("VORTX", "cover", e); what = "none"; }
+        try { what = find(c, o, asked); } catch (IOException e) { what = "offline"; if (!now) stop(); } catch (JSONException | RuntimeException e) { Log.w("VORTX", "cover", e); what = "none"; }
+        if ("new".equals(what)) fresh++;
         Main.cover(o.optString("k"), what, asked);
-        if (did % 3 == 0 || rest.isEmpty()) Main.covers(did, of, !rest.isEmpty());
+        if (!now) Main.covers(did, of, !rest.isEmpty(), fresh);
       }
-    }, "covers");
+    }, now ? "cover" : "covers");
     t.setPriority(Thread.MIN_PRIORITY);
     t.start();
   }
@@ -94,7 +98,7 @@ final class Finder {
     File f = file(c, k);
     boolean had = f.length() > 0;
     if (had && !asked) { boolean told = link(n, ids, k); return told ? "new" : "good"; }
-    if (!asked && (n.getBoolean("fine2:" + k, false) || System.currentTimeMillis() - n.getLong("none2:" + k, 0) < AGAIN)) return "good";
+    if (!asked && (n.getBoolean("fine2:" + k, false) || System.currentTimeMillis() - n.getLong("none3:" + k, 0) < AGAIN)) return "good";
     Library.Song s = ids.length() > 0 ? Library.songs.get(ids.getString(0)) : null;
     if (s != null && !had && Art.inside(c, s.uri()) >= SHARP) { n.edit().putBoolean("fine2:" + k, true).apply(); return "good"; }
     // Asked again for a cover that was already found: the next best one.
@@ -105,15 +109,27 @@ final class Finder {
       byte[] d = get(at, 6_000_000);
       if (d == null || size(d) < 480) continue;
       save(f, d);
-      n.edit().putInt("at:" + k, i - 1).remove("none2:" + k).apply();
+      n.edit().putInt("at:" + k, i - 1).remove("none3:" + k).apply();
       link(n, ids, k);
       for (int j = 0; j < ids.length(); j++) Art.forget(c, ids.getString(j));
       Player.fresh(ids.toString());
       return "new";
     }
     if (places.failed == 3) throw new IOException("offline");
+    if (!had && s != null && Art.inside(c, s.uri()) == 0) {
+      String p = portrait(o.optString("a"));
+      byte[] d = p == null ? null : get(p, 6_000_000);
+      if (d != null && size(d) >= 480) {
+        save(f, d);
+        n.edit().putInt("at:" + k, -1).apply();
+        link(n, ids, k);
+        for (int j = 0; j < ids.length(); j++) Art.forget(c, ids.getString(j));
+        Player.fresh(ids.toString());
+        return "new";
+      }
+    }
     if (places.failed > 0) return "none"; // one of them did not answer: ask again another time
-    if (had) n.edit().putInt("at:" + k, -1).apply(); else n.edit().putLong("none2:" + k, System.currentTimeMillis()).apply();
+    if (had) n.edit().putInt("at:" + k, -1).apply(); else n.edit().putLong("none3:" + k, System.currentTimeMillis()).apply();
     return "none";
   }
   /** True when a song of this album did not have the cover yet. */
@@ -160,27 +176,65 @@ final class Finder {
       };
     }
   }
-  /** Deezer: the album covers of songs with this name by this artist, 1000 points wide. */
+  /**
+   * Deezer: the album covers of songs with this name by this artist, 1000 points wide. In some countries, India among them, the
+   * search for songs says how many there are and sends none. The search for artists answers there too, and an artist has a
+   * list of albums and singles with their covers.
+   */
   private static List<String> deezer(String title, String artist, String album, double dur) throws IOException, JSONException {
     Map<String, Double> best = new HashMap<>();
     boolean known = !words(artist).isEmpty();
-    String[] asks = known ? new String[] { "artist:\"" + words(artist) + "\" track:\"" + words(title) + "\"", words(title) + " " + words(artist) } : new String[] { (words(title) + " " + words(album)).trim() };
-    for (String q : asks) {
-      byte[] d = get("https://api.deezer.com/search?limit=15&q=" + URLEncoder.encode(q, "UTF-8"), 2_000_000);
-      JSONArray l = d == null ? null : new JSONObject(new String(d, StandardCharsets.UTF_8)).optJSONArray("data");
-      for (int i = 0; l != null && i < l.length(); i++) {
-        JSONObject x = l.getJSONObject(i), al = x.optJSONObject("album"), ar = x.optJSONObject("artist");
-        String pic = al == null ? "" : al.optString("cover_xl");
-        double t = Math.max(like(title, x.optString("title")), like(title, x.optString("title_short"))), off = dur > 0 ? Math.abs(x.optDouble("duration", 0) - dur) : 99;
-        boolean same = ar != null && like(artist, ar.optString("name")) > .5;
-        if (!pic.startsWith("https://") || pic.contains("/cover//") || t < .55 || known && !same && off > 4 || !known && off > 3) continue;
-        best.merge(pic, 3 * t + (same ? 2 : 0) + (off < 4 ? 3 : off < 12 ? 1 : 0) + (words(album).isEmpty() ? 0 : 4 * like(album, al.optString("title"))) - i * .1, Math::max);
+    if (!closed) {
+      JSONObject whole = json("https://api.deezer.com/search?limit=20&q=" + URLEncoder.encode(known ? "artist:" + quoted(artist) + " track:" + quoted(title) : (title + " " + album).trim(), "UTF-8"));
+      JSONArray l = whole == null ? null : whole.optJSONArray("data");
+      if (whole != null && whole.optInt("total") > 0 && (l == null || l.length() == 0)) closed = true;
+      if (!closed && known && (l == null || l.length() == 0)) { whole = json("https://api.deezer.com/search?limit=20&q=" + URLEncoder.encode(title + " " + artist, "UTF-8")); l = whole == null ? null : whole.optJSONArray("data"); }
+      songs(l, title, artist, album, dur, best);
+    }
+    if (best.isEmpty() && known) {
+      JSONObject found = json("https://api.deezer.com/search/artist?limit=10&q=" + URLEncoder.encode(artist, "UTF-8"));
+      JSONArray who = found == null ? null : found.optJSONArray("data");
+      int tries = 0;
+      for (int i = 0; who != null && i < who.length() && tries < 2 && best.isEmpty(); i++) {
+        JSONObject w = who.getJSONObject(i);
+        if (like(artist, w.optString("name")) < .75) continue;
+        tries++;
+        String at = "https://api.deezer.com/artist/" + w.optLong("id");
+        JSONObject albums = json(at + "/albums?limit=300"), top = json(at + "/top?limit=100");
+        JSONArray l = albums == null ? null : albums.optJSONArray("data");
+        for (int j = 0; l != null && j < l.length(); j++) {
+          JSONObject x = l.getJSONObject(j);
+          double t = Math.max(like(title, x.optString("title")), words(album).isEmpty() ? 0 : like(album, x.optString("title")) + .3);
+          if (t >= .6 && good(x.optString("cover_xl"))) best.merge(x.optString("cover_xl"), 3 * t + ("compile".equals(x.optString("record_type")) ? -2 : 0) - j * .001, Math::max);
+        }
+        songs(top == null ? null : top.optJSONArray("data"), title, artist, album, dur, best);
       }
-      if (!best.isEmpty()) break;
     }
     List<String> out = new ArrayList<>(best.keySet());
     out.sort((x, y) -> Double.compare(best.get(y), best.get(x)));
     return out.size() > 5 ? out.subList(0, 5) : out;
+  }
+  private static volatile boolean closed;
+  private static boolean good(String pic) { return pic.startsWith("https://") && !pic.contains("/cover//"); }
+  private static JSONObject json(String address) throws IOException, JSONException { byte[] d = get(address, 3_000_000); return d == null ? null : new JSONObject(new String(d, StandardCharsets.UTF_8)); }
+  private static void songs(JSONArray l, String title, String artist, String album, double dur, Map<String, Double> best) throws JSONException {
+    boolean known = !words(artist).isEmpty();
+    for (int i = 0; l != null && i < l.length(); i++) {
+      JSONObject x = l.getJSONObject(i), al = x.optJSONObject("album"), ar = x.optJSONObject("artist");
+      String pic = al == null ? "" : al.optString("cover_xl");
+      double t = Math.max(like(title, x.optString("title")), like(title, x.optString("title_short"))), off = dur > 0 ? Math.abs(x.optDouble("duration", 0) - dur) : 99;
+      boolean same = ar != null && like(artist, ar.optString("name")) > .5;
+      if (!good(pic) || t < .55 || known && !same && off > 4 || !known && off > 3) continue;
+      best.merge(pic, 3 * t + (same ? 2 : 0) + (off < 4 ? 3 : off < 12 ? 1 : 0) + (words(album).isEmpty() ? 0 : 4 * like(album, al.optString("title"))) - i * .1, Math::max);
+    }
+  }
+  /** A song without any picture gets at least a sharp photo of its artist. */
+  private static String portrait(String artist) throws IOException, JSONException {
+    if (words(artist).isEmpty()) return null;
+    JSONObject found = json("https://api.deezer.com/search/artist?limit=5&q=" + URLEncoder.encode(artist, "UTF-8"));
+    JSONArray who = found == null ? null : found.optJSONArray("data");
+    for (int i = 0; who != null && i < who.length(); i++) { JSONObject w = who.getJSONObject(i); String p = w.optString("picture_xl"); if (like(artist, w.optString("name")) > .75 && p.startsWith("https://") && !p.contains("/artist//")) return p; }
+    return null;
   }
   /** TheAudioDB, with its open key. */
   private static List<String> audioDb(String title, String artist, String album) throws IOException, JSONException {
@@ -207,7 +261,7 @@ final class Finder {
   private static List<String> groups(String title, String artist, String album, double dur) throws IOException, JSONException {
     Map<String, Double> best = new HashMap<>();
     if (!words(album).isEmpty() && !words(artist).isEmpty()) {
-      JSONArray l = ask("release-group", "releasegroup:(" + words(album) + ") AND artist:(" + words(artist) + ")", "release-groups");
+      JSONArray l = ask("release-group", "releasegroup:" + ways(album) + " AND artist:" + ways(artist), "release-groups");
       for (int i = 0; i < l.length(); i++) {
         JSONObject g = l.getJSONObject(i);
         double t = like(album, g.optString("title"));
@@ -216,7 +270,7 @@ final class Finder {
     }
     if (best.isEmpty() && !words(title).isEmpty()) {
       boolean known = !words(artist).isEmpty();
-      JSONArray l = ask("recording", known ? "recording:(" + words(title) + ") AND artist:(" + words(artist) + ")" : "recording:\"" + words(title) + "\"" + (words(album).isEmpty() ? "" : " AND release:(" + words(album) + ")"), "recordings");
+      JSONArray l = ask("recording", known ? "recording:" + ways(title) + " AND artist:" + ways(artist) : "recording:\"" + words(title) + "\"" + (words(album).isEmpty() ? "" : " AND release:(" + words(album) + ")"), "recordings");
       for (int i = 0; i < l.length(); i++) {
         JSONObject r = l.getJSONObject(i);
         double t = like(title, r.optString("title")), off = r.optDouble("length", 0) > 0 && dur > 0 ? Math.abs(r.optDouble("length") / 1000 - dur) : 99;
@@ -233,7 +287,7 @@ final class Finder {
     }
     List<String> out = new ArrayList<>(best.keySet());
     out.sort((a, b) -> Double.compare(best.get(b), best.get(a)));
-    return out.size() > 7 ? out.subList(0, 7) : out;
+    return out.size() > 5 ? out.subList(0, 5) : out;
   }
   private static double kind(JSONObject g) {
     String p = g.optString("primary-type"), more = String.valueOf(g.optJSONArray("secondary-types"));
@@ -250,8 +304,15 @@ final class Finder {
   /** Small letters, no accents, no signs. */
   private static String plain(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("[\\u0300-\\u036f]", "").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+", " ").trim(); }
   private static String words(String s) { return plain(s); }
+  /** Names written with signs: KR$NA is KRSNA, P!nk is Pink. */
+  private static String said(String s) { return s.replace('$', 's').replace('@', 'a').replaceAll("(?<=\\p{L})!(?=\\p{L})", "i").replaceAll("(?<=\\p{L})0(?=\\p{L})", "o"); }
+  /** The same name, in quotes, for a search. */
+  private static String quoted(String s) { return "\"" + s.replaceAll("[\"\\\\]", " ").trim() + "\""; }
+  /** Every way to write a name, for MusicBrainz. */
+  private static String ways(String s) { String p = plain(s), q = plain(said(s)); return "(" + quoted(s) + " OR (" + p + ")" + (q.equals(p) ? "" : " OR " + quoted(q)) + ")"; }
   /** How much two names have in common, 0 to 1. */
-  private static double like(String a, String b) {
+  private static double like(String a, String b) { return Math.max(near(a, b), near(said(a), said(b))); }
+  private static double near(String a, String b) {
     a = plain(a); b = plain(b.replaceAll("\\s*[(\\[].*$", "").isEmpty() ? b : b.replaceAll("\\s*[(\\[].*$", ""));
     if (a.isEmpty() || b.isEmpty()) return 0;
     if (a.replace(" ", "").equals(b.replace(" ", ""))) return 1;
@@ -261,7 +322,7 @@ final class Finder {
   }
 
   private static long last;
-  private static JSONArray ask(String what, String query, String list) throws IOException, JSONException {
+  private static synchronized JSONArray ask(String what, String query, String list) throws IOException, JSONException {
     for (int turn = 0; ; turn++) {
       long wait = last + 1150 - SystemClock.elapsedRealtime();
       if (wait > 0) SystemClock.sleep(wait);
