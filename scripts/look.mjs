@@ -17,6 +17,13 @@ const tap = async (q, fx = .5, fy = .5) => { const b = await box(q); if (!b) { l
 const media = () => { const d = sh('adb shell dumpsys media_session'), i = d.indexOf(`package=${APP}`), s = i < 0 ? d : d.slice(i, i + 2500); return (/state=PlaybackState \{state=([^,]+), position=(\d+)/.exec(s) || []).slice(1).join(' at ') + ' | ' + (/description=([^\n]+)/.exec(s) || [])[1]; };
 
 sh('adb shell settings put global hide_error_dialogs 1'); sh('adb logcat -c');
+sh('adb shell wm size 720x1560'); sh('adb shell wm density 293'); // the same page on fewer pixels, because this machine has no graphics card
+log('cores', sh('adb shell nproc'), sh('adb shell getprop ro.build.version.release'));
+// A finger, step by step: a slow machine turns a quick swipe into a tap.
+const finger = (...at) => { at.forEach(([x, y], i) => sh(`adb shell input motionevent ${i ? 'MOVE' : 'DOWN'} ${Math.round(x)} ${Math.round(y)}`)); return () => { const [x, y] = at.at(-1); sh(`adb shell input motionevent UP ${Math.round(x)} ${Math.round(y)}`); }; };
+const steps = (x0, y0, x1, y1, n = 6) => Array.from({ length: n + 1 }, (_, i) => [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]);
+const until = async (q, want, max = 20) => { for (let i = 0; i < max; i++) { if (await js(q) === want) return true; await wait(500); } log('never:', q); return false; };
+const frames = (setup) => js(`(async()=>{${setup};await new Promise(r=>setTimeout(r,900));const v=[...document.querySelectorAll('.view')].find(e=>!e.hidden),f=[];let y=0;await new Promise(done=>{const s=performance.now(),t=(n)=>{f.push(n);y+=14;v.scrollTop=y%500;n-s<5000?requestAnimationFrame(t):done()};requestAnimationFrame(t)});v.scrollTop=0;const d=f.slice(1).map((t,i)=>t-f[i]).sort((a,b)=>a-b);return d.length?Math.round(d[d.length>>1])+' ms per frame':'none'})()`);
 // Shared storage comes up a little after the emulator says it is ready.
 sh('adb push tagged /data/local/tmp/');
 for (let i = 0; i < 30; i++) { sh('adb shell "mkdir -p /sdcard/Music/Samples && cp /data/local/tmp/tagged/*.mp3 /sdcard/Music/Samples/"'); if (+sh('adb shell "ls /sdcard/Music/Samples | wc -l"') >= 13) break; await wait(4000); }
@@ -32,27 +39,30 @@ await wait(2500); if (!sh('adb shell dumpsys activity activities | grep -m1 topR
 if (await js('document.querySelectorAll("#home .card").length') === 0) await js('window.__shown()');
 await wait(6000); log('cards on Home', await js('document.querySelectorAll("#home .card").length'), 'song list', await js('Shell.songs().length'), 'bytes'); shot('3-home');
 { // hold the lens between two tabs, and look at it while it is held
-  const b = await box('#hit'), y = Math.round(b[1] + b[3] / 2), x = (i) => Math.round(b[0] + b[2] * (i + .5) / 5);
-  spawn('adb', ['shell', `input swipe ${x(0)} ${y} ${x(2) - 20} ${y} 2600`]); await wait(1700); shot('4-lens'); await wait(3500); shot('5-albums');
+  const b = await box('#hit'), y = b[1] + b[3] / 2, x = (i) => b[0] + b[2] * (i + .5) / 5;
+  const up = finger(...steps(x(0), y, x(1.45), y)); await wait(1500); shot('4-lens'); up(); await wait(500);
+  const go = finger(...steps(x(0), y, x(2), y, 8)); await wait(600); go(); await until('!document.querySelector("#albums").hidden', true); await wait(1200); shot('5-albums');
 }
-sh('adb shell input swipe 540 1700 540 700 300'); await wait(1300); shot('6-folded');
-await tap('#albums .card'); await wait(2500); shot('7-album');
+{ const up = finger(...steps(360, 1150, 360, 600, 8)); up(); await wait(2500); shot('6-folded'); log('folded', await js('document.getElementById("mini").offsetWidth<document.getElementById("hit").offsetWidth')); }
+await tap('#albums .card'); await until('!document.querySelector("#page").hidden', true); await wait(1800); shot('7-album');
 await tap('#page .big'); await wait(3500); log('playing', media()); log('page says', await js('document.getElementById("p-title").textContent+" "+document.getElementById("p-now").textContent+" "+document.getElementById("p-play").getAttribute("aria-label")'));
-await tap('#mini', .4); await wait(2500); shot('8-player'); log('player', await js('document.getElementById("player").style.visibility'));
+await tap('#mini', .4); await wait(4000); shot('8-player'); log('player', await js('document.getElementById("player").style.visibility'));
 await tap('#p-next'); await wait(2500); log('next', media());
 // With the app in the background: jump near the end and see that the next song starts by itself.
 await js('document.querySelector("#p-shuffle").click();document.querySelector("#p-repeat").click()'); await wait(1500); log('shuffle and repeat', media());
 await js('(()=>{const s=document.getElementById("p-left").textContent.replace(/[^0-9:]/g,"").split(":").reduce((a,b)=>a*60+ +b,0),n=document.getElementById("p-now").textContent.split(":").reduce((a,b)=>a*60+ +b,0);Shell.seek((s+n-8)*1000)})()'); await wait(800); const was = media();
 sh('adb shell input keyevent 3'); await wait(1200); sh('adb shell input keyevent 223'); await wait(12000); log('screen off, before:', was); log('screen off, after :', media());
 sh('adb shell input keyevent 224'); await wait(800); sh('adb shell wm dismiss-keyguard'); await wait(1500); sh('adb shell cmd statusbar expand-notifications'); await wait(2500); shot('9-notification'); sh('adb shell cmd statusbar collapse'); await wait(1000);
-sh(`adb shell am start -n ${APP}/.Main`); await wait(3000); shot('10-back'); log('back in the app', await js('document.getElementById("p-title").textContent+" "+document.getElementById("p-now").textContent'));
+sh(`adb shell am start -n ${APP}/.Main`); await wait(6000); shot('10-back'); log('back in the app', await js('document.getElementById("p-title").textContent+" "+document.getElementById("p-now").textContent'));
 sh('adb shell input keyevent 127'); await wait(1200); log('headphone pause', media());
-sh('adb shell input keyevent 4'); await wait(1500); log('back button closes the player:', await js('document.getElementById("player").style.visibility')); shot('11-after-back');
+sh('adb shell input keyevent 4'); await wait(3500); log('back button closes the player:', await js('document.getElementById("player").style.visibility')); shot('11-after-back');
 await tap('[data-act=more]'); await wait(1200); await tap('[data-do=update]'); await wait(4000); shot('12-settings'); log('update row:', await js('document.querySelector("[data-do=update]")?.textContent')); sh('adb shell input keyevent 4'); await wait(900);
-// Smoothness: scroll and count frames.
-await js('location.hash="#songs"'); await wait(1200);
-await js('window.__f=[];window.__go=1;(function f(t){__f.push(t);if(__go)requestAnimationFrame(f)})(performance.now())'); for (let i = 0; i < 4; i++) { sh('adb shell input swipe 540 1600 540 600 250'); sh('adb shell input swipe 540 700 540 1700 250'); }
-log('frames', await js('(()=>{__go=0;const d=__f.slice(2).map((t,i)=>t-__f[i+1]).filter(x=>x>0).sort((a,b)=>a-b);return !d.length?"none":d.length+" middle "+d[d.length>>1].toFixed(1)+" ms, slow 5% "+d[Math.floor(d.length*.95)].toFixed(1)+" ms (emulator, no graphics card)"})()'));
+// Where the time goes on this machine, which draws everything without a graphics card.
+await js('location.hash="#albums"'); await wait(2500);
+log('scrolling with full glass   ', await frames('Glass.light=false'));
+log('scrolling with light glass  ', await frames('Glass.light=true'));
+log('scrolling with no glass     ', await frames('Glass.light=false;document.querySelectorAll(".glass,#frost,#lens").forEach(e=>e.style.backdropFilter="none")'));
+log('and with no dock at all     ', await frames('document.getElementById("dock").style.display=document.getElementById("crown").style.display="none"'));
 // The small, finished APK must start too.
-sh(`adb shell am force-stop ${APP}`); log('release', sh('adb install -r android/app/build/outputs/apk/release/app-release.apk').split('\n').pop()); log(sh(`adb shell am start -W -n ${APP}/.Main`).match(/TotalTime: \d+/)?.[0]); await wait(9000); shot('13-release'); log('alive', sh(`adb shell pidof ${APP}`));
+sh(`adb shell am force-stop ${APP}`); log('release', sh('adb install -r android/app/build/outputs/apk/release/app-release.apk').split('\n').pop()); log(sh(`adb shell am start -W -n ${APP}/.Main`).match(/TotalTime: \d+/)?.[0]); await wait(15000); shot('13-release'); await wait(8000); shot('14-release-later'); log('alive', sh(`adb shell pidof ${APP}`));
 log(sh(`adb logcat -d | grep -E "VORTX|FATAL|at ${APP}|chromium.*(ERROR|CONSOLE)" | tail -25`) || 'no errors'); process.exit(0);
