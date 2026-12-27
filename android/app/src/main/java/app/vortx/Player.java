@@ -50,7 +50,7 @@ public class Player extends MediaSessionService {
   /** Songs that were heard long enough to count, until the page fetches them. */
   private static final List<String> heard = new ArrayList<>();
   private String counted = "";
-  private boolean endAfter, slept, bad;
+  private boolean endAfter, slept, bad, offline;
   private static final ExecutorService pictures = Executors.newSingleThreadExecutor();
 
   @Override public void onCreate() {
@@ -69,13 +69,16 @@ public class Player extends MediaSessionService {
         if (e.containsAny(androidx.media3.common.Player.EVENT_IS_PLAYING_CHANGED, androidx.media3.common.Player.EVENT_PLAY_WHEN_READY_CHANGED, androidx.media3.common.Player.EVENT_PLAYBACK_STATE_CHANGED,
           androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION, androidx.media3.common.Player.EVENT_POSITION_DISCONTINUITY)) tell();
       }
-      @Override public void onMediaItemTransition(MediaItem item, int reason) { counted = ""; }
+      // A song from the internet needs the network with the screen off too.
+      @Override public void onMediaItemTransition(MediaItem item, int reason) { counted = ""; exo.setWakeMode(item != null && item.mediaId.startsWith("x-") ? C.WAKE_MODE_NETWORK : C.WAKE_MODE_LOCAL); }
       @Override public void onPlayWhenReadyChanged(boolean on, int reason) {
         if (!on && reason == androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && endAfter) { endAfter = false; slept = true; exo.setPauseAtEndOfMediaItems(false); }
       }
       @Override public void onPlayerError(PlaybackException e) {
         Log.w("VORTX", "play", e);
         bad = true;
+        // Without internet the next online songs would fail as well: stay here, and play goes on with a tap.
+        if (e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) { offline = true; exo.pause(); tell(); return; }
         if (exo.hasNextMediaItem()) { exo.seekToNextMediaItem(); exo.prepare(); } else tell();
       }
     });
@@ -106,6 +109,8 @@ public class Player extends MediaSessionService {
   private static MediaItem item(String id) {
     Library.Song s = Library.songs.get(id);
     MediaItem.Builder b = new MediaItem.Builder().setMediaId(id);
+    Online.Song o = s == null ? Online.playable(id) : null;
+    if (o != null) return b.setUri(o.uri()).setMediaMetadata(new MediaMetadata.Builder().setTitle(o.title).setArtist(o.artist).setAlbumTitle(o.album).setArtworkUri(Uri.parse("cover://" + id)).build()).build();
     if (s == null) return b.setUri(Uri.EMPTY).build();
     return b.setUri(s.uri()).setMediaMetadata(new MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist).setAlbumTitle(s.album).setArtworkUri(Uri.parse("cover://" + id)).build()).build();
   }
@@ -168,7 +173,8 @@ public class Player extends MediaSessionService {
         .put("on", exo.isPlaying() || exo.getPlayWhenReady() && state == androidx.media3.common.Player.STATE_BUFFERING).put("t", exo.getCurrentPosition() / 1000.0).put("d", Math.max(0, exo.getDuration()) / 1000.0);
       if (slept) o.put("slept", true);
       if (bad) o.put("bad", true);
-      if (Main.sound(o.toString())) slept = bad = false;
+      if (offline) o.put("offline", true);
+      if (Main.sound(o.toString())) slept = bad = offline = false;
     } catch (JSONException e) { Log.w("VORTX", "tell", e); }
   }
 
@@ -176,7 +182,7 @@ public class Player extends MediaSessionService {
   private class Covers implements BitmapLoader {
     @Override public boolean supportsMimeType(String type) { return true; }
     @Override public ListenableFuture<Bitmap> decodeBitmap(byte[] d) { return later(() -> BitmapFactory.decodeByteArray(d, 0, d.length)); }
-    @Override public ListenableFuture<Bitmap> loadBitmap(Uri u) { return later(() -> BitmapFactory.decodeFile(Art.file(Player.this, u.getHost(), true).getPath())); }
+    @Override public ListenableFuture<Bitmap> loadBitmap(Uri u) { return later(() -> BitmapFactory.decodeFile((String.valueOf(u.getHost()).startsWith("x-") ? Online.cover(Player.this, u.getHost(), true) : Art.file(Player.this, u.getHost(), true)).getPath())); }
     private ListenableFuture<Bitmap> later(Callable<Bitmap> job) {
       com.google.common.util.concurrent.SettableFuture<Bitmap> f = com.google.common.util.concurrent.SettableFuture.create();
       pictures.execute(() -> { try { Bitmap b = job.call(); if (b != null) f.set(b); else f.setException(new java.io.IOException("picture")); } catch (Exception e) { f.setException(e); } });

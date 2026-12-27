@@ -8,7 +8,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.VIBRATE" />
-  <!-- Updates from GitHub, and covers by song name. The internet is used for nothing else. -->
+  <!-- Updates from GitHub, covers and lyrics by song name, and the music sources the person connects. The internet is used for nothing else. -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

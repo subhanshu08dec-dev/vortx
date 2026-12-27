@@ -198,6 +198,7 @@ public class Main extends Activity {
       String p = u.getPath() == null || "/".equals(u.getPath()) ? "/index.html" : u.getPath();
       try {
         if (p.startsWith("/art/")) return new WebResourceResponse("image/jpeg", null, 200, "OK", keep, new FileInputStream(Art.file(getApplicationContext(), "m-" + p.substring(5).replaceAll("[^0-9]", ""), u.getQuery() != null && u.getQuery().startsWith("big"))));
+        if (p.startsWith("/net/")) return new WebResourceResponse("image/jpeg", null, 200, "OK", keep, new FileInputStream(Online.cover(getApplicationContext(), p.substring(5).replaceAll("[^A-Za-z0-9_-]", ""), u.getQuery() != null && u.getQuery().startsWith("big"))));
         if (p.equals("/shared")) return new WebResourceResponse("image/*", null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), new FileInputStream(new java.io.File(getCacheDir(), "shared")));
         if (p.startsWith("/head/")) return new WebResourceResponse("application/octet-stream", null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(tag("m-" + p.substring(6).replaceAll("[^0-9]", ""))));
         return new WebResourceResponse(type(p), type(p).startsWith("text/") ? "utf-8" : null, getAssets().open("www" + p));
@@ -269,7 +270,7 @@ public class Main extends Activity {
     for (Intent in : new Intent[] { new Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", getPackageName()), new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), new Intent(Settings.ACTION_SOUND_SETTINGS) })
       try { startActivity(in); return; } catch (ActivityNotFoundException | SecurityException e) { /* the next one */ }
   }
-  private static final java.util.concurrent.ExecutorService asking = java.util.concurrent.Executors.newSingleThreadExecutor();
+  private static final java.util.concurrent.ExecutorService asking = java.util.concurrent.Executors.newFixedThreadPool(4);
   static void covers(int did, int of, boolean on, int fresh) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__covers&&window.__covers(" + did + "," + of + "," + on + "," + fresh + ")")); }
   static void cover(String key, String what, boolean asked) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__cover&&window.__cover(" + JSONObject.quote(key) + "," + JSONObject.quote(what) + "," + asked + ")")); }
 
@@ -292,6 +293,17 @@ public class Main extends Activity {
     @JavascriptInterface public void play() { Player.run(Player::play); }
     @JavascriptInterface public void pause() { Player.run((p) -> p.exo.pause()); }
     @JavascriptInterface public void seek(double ms) { Player.run((p) -> p.exo.seekTo((long) ms)); }
+    /** Asks a server of an external media source. servers: the ones it named, with spaces between them. See Online. */
+    @JavascriptInterface public void source(int no, String address, String servers) {
+      asking.execute(() -> { String a = Online.ask(address, java.util.Arrays.asList(servers.split(" "))); runOnUiThread(() -> js("window.__got&&window.__got(" + no + ",true," + JSONObject.quote(a).replace("\u2028", " ").replace("\u2029", " ") + ")")); });
+    }
+    /** Songs from those sources that the player or a cover may ask for later. */
+    @JavascriptInterface public void know(String list) { Online.know(list); }
+    /** Opens a website in the person's browser. */
+    @JavascriptInterface public void link(String address) {
+      Uri u = Uri.parse(address);
+      if ("https".equals(u.getScheme())) runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (ActivityNotFoundException e) { Log.w("VORTX", "link", e); } });
+    }
     @JavascriptInterface public void repeat(int how) { Player.run((p) -> p.repeat(how)); }
     @JavascriptInterface public void sleep(int minutes) { Player.run((p) -> p.sleep(minutes)); }
     @JavascriptInterface public void state() { Player.run(Player::tell); }

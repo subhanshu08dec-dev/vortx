@@ -98,7 +98,13 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 .tile{position:relative;height:104px;border-radius:14px;overflow:hidden;text-align:start;transition:transform .3s;background:var(--c)}
 .tile img{position:absolute;right:-18px;bottom:-24px;width:86px;height:86px;border-radius:9px;transform:rotate(16deg);box-shadow:0 6px 20px #0006}
 .tile b{position:absolute;z-index:1;left:13px;top:11px;right:12px;font-size:16px;font-weight:700;line-height:1.14;color:#fff}
-.sorts{display:flex;gap:6px;margin:0 20px 4px}.sorts button{height:34px;padding-inline:13px;border-radius:17px;color:var(--soft);font-size:14px;font-weight:500}.sorts [aria-pressed=true]{background:#ffffff1a;color:var(--text)}
+.sorts{display:flex;gap:6px;margin:0 20px 4px}.sorts.slide{margin-inline:0;padding-inline:20px;overflow-x:auto;scrollbar-width:none}.sorts button{flex:none}
+/* Where an online song comes from. It stands in front of the artist, everywhere. */
+.src{font-style:normal;font-size:10.500px;font-weight:600;letter-spacing:.01em;padding:1.500px 6px;border-radius:5px;margin-right:6px;background:#ffffff24;color:var(--text)}
+/* External Media Sources */
+.setnote.lead{margin:0 20px 14px;font-size:14px}.steps{margin:4px 20px 18px;display:grid;gap:13px}.steps>div{display:flex;gap:12px;font-size:15.500px;line-height:1.35}.steps small{display:block;color:var(--soft);font-size:13px;margin-top:1px;overflow-wrap:anywhere}.steps i{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;background:#ffffff1a;margin-top:-1px}.steps svg{width:13px;height:13px}.steps .ok i{background:#30d158;color:#06260e}.steps .no i{background:#ffffff1a;color:var(--soft)}.steps .now{color:var(--soft)}.steps .now i{background:none;border:2.500px solid #ffffff2e;border-top-color:#fff;animation:round .8s linear infinite}.steps .dot i{background:none}.steps .dot i::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--text)}@keyframes round{to{transform:rotate(1turn)}}
+.trouble{margin:0 20px 16px;padding:13px 16px;border-radius:16px;background:#ff453a24;font-size:14px;line-height:1.45;color:#ffd5d1;overflow-wrap:anywhere}.trouble b{display:block;color:#fff;font-size:15.500px;font-weight:600;margin-bottom:2px}.news.example{margin-bottom:18px}
+.pair.foot2{margin:0;padding:12px 20px 4px;border-top:1px solid #ffffff12}.module{margin-bottom:12px}.tile1{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;background:linear-gradient(160deg,#5b6cff,#a045e6);color:#fff;font-weight:700;font-size:18px}.deeds{display:flex;border-top:1px solid #ffffff12}.deeds button{flex:1;justify-content:center;min-height:46px;font-size:14.500px;font-weight:500;color:var(--text);padding:0}.deeds button+button{border-left:1px solid #ffffff12}.sorts button{height:34px;padding-inline:13px;border-radius:17px;color:var(--soft);font-size:14px;font-weight:500}.sorts [aria-pressed=true]{background:#ffffff1a;color:var(--text)}
 .empty{padding:34px 30px;text-align:center;color:var(--soft);line-height:1.5;font-size:15px}.empty b{display:block;color:var(--text);font-size:18px;font-weight:600;margin-bottom:5px}
 
 /* ---------- Pages with a poster: Home, albums, playlists ---------- */
@@ -352,6 +358,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 <script src="pulse.js"></script>
 <script src="tags.js"></script>
 <script src="icons.js"></script>
+<script src="sources.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

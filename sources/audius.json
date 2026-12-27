@@ -1,0 +1,36 @@
+{
+  "vortx": 1,
+  "id": "audius",
+  "name": "Audius",
+  "version": "1.0.0",
+  "about": "An open music service where artists put up their own songs. Whole songs, free, no account.",
+  "author": "VORTX",
+  "site": "https://audius.co/",
+  "terms": "https://audius.co/legal/terms-of-use",
+  "hosts": ["api.audius.co"],
+  "test": "lofi",
+  "search": {
+    "url": "https://api.audius.co/v1/tracks/search?query={query}&limit=40&app_name=VORTX",
+    "list": "data",
+    "song": {
+      "id": "id",
+      "title": "title",
+      "artist": "user.name",
+      "seconds": "duration",
+      "genre": "genre",
+      "year": "release_date",
+      "cover": ["artwork.480x480", "artwork.1000x1000", "user.profile_picture.480x480"],
+      "audio": "https://api.audius.co/v1/tracks/{id}/stream?app_name=VORTX",
+      "page": "https://audius.co/{+permalink}"
+    },
+    "skip": [
+      { "field": "is_streamable", "is": false },
+      { "field": "is_stream_gated", "is": true },
+      { "field": "is_delete", "is": true },
+      { "field": "access.stream", "is": false },
+      { "field": "duration", "below": 45 },
+      { "field": "title", "has": ["kbps", "mp3_128k", "mp3_160k", "mp3_320k", "full video", "pagalworld", "pagalnew", "mr-jatt", "mrjatt", "djpunjab", "djmaza", "songspk"] },
+      { "field": "orig_filename", "has": ["kbps", "mp3_128k", "mp3_160k", "mp3_320k", "mp3%5f", "pagalworld", "pagalnew", "mr-jatt", "mrjatt", "djpunjab", "djmaza", "songspk", "y2mate", "savefrom", "ytmp3", "spotifydown"] }
+    ]
+  }
+}

@@ -2,6 +2,11 @@
 
 The app shows the points of the newest version when it offers an update.
 
+## 1.6.0
+- External Media Sources in Settings: paste a link, VORTX checks it, and you search and play its songs online
+- Search has a new side: Online. Online songs carry the name of their source and play in the same player, queue and playlists
+- Audius is there to try with one tap
+
 ## 1.5.1
 - The light of the cover now follows the real drums and bass of the song, hit by hit, instead of an even count. Where the music is silent, the cover is still
 

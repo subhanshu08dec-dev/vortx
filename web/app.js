@@ -34,7 +34,7 @@ function freshen() {
 const KEY = 'lilt.v1';
 const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .15, recent: [], real: false, mobile: true, songwords: true, pulse: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 /* Kept in a quiet moment, several changes at once. When the app goes away, at once. */
-let saveJob = 0; const saveNow = () => { clearTimeout(saveJob); saveJob = 0; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
+let saveJob = 0; const saveNow = () => { clearTimeout(saveJob); saveJob = 0; keepNet(); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
 const save = () => { if (!saveJob) saveJob = setTimeout(function go() { if (document.documentElement.dataset.ready && !document.hidden && busy()) { saveJob = setTimeout(go, 400); return; } saveNow(); }, 350); };
 const DB = {
   open() { return this.job ||= new Promise((ok, no) => { const r = indexedDB.open('lilt', 1); r.onupgradeneeded = () => { for (const s of ['songs', 'files', 'art']) r.result.createObjectStore(s); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
@@ -59,8 +59,8 @@ if (!shell) SAMPLES.forEach(([k, album, artist, genre, year, list], a) => {
 const isFav = (id) => saved.favs.includes(id), plays = (s) => saved.plays[s.id] || 0;
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
 function index() {
-  const own = [...songs.values()].some((s) => !s.sample);
-  all = [...songs.values()].filter((s) => shell ? !saved.hide.includes(s.id) : !s.sample || saved.samples || !own);
+  const own = [...songs.values()].some((s) => !s.sample && !s.online);
+  all = [...songs.values()].filter((s) => s.online ? false : shell ? !saved.hide.includes(s.id) : !s.sample || saved.samples || !own);
   albums = new Map();
   for (const s of all) { let a = albums.get(s.ak); if (!a) albums.set(s.ak, a = { key: s.ak, title: s.album || s.title, artist: s.albumArtist || s.artist, year: s.year, genre: s.genre, songs: [], added: 0 }); a.songs.push(s); a.added = Math.max(a.added, s.added); }
   for (const a of albums.values()) { a.songs.sort((x, y) => x.disc - y.disc || x.track - y.track || byTitle(x, y)); if (!a.songs.every((s) => (s.albumArtist || s.artist) === a.artist)) a.artist = 'Various artists'; }
@@ -153,7 +153,7 @@ const img = (k, big, extra = '') => `<img alt="" src="${esc(pic(k, big))}" data-
 const FEAT = /^(.+?)\s*[([]\s*((?:feat|ft|with)\b\.?\s+[^)\]]+)[)\]]\s*(.*)$/i;
 const row = (s, from, o = {}) => {
   const f = o.num != null && FEAT.exec(s.title), title = f ? `${f[1]} ${f[3]}`.trim() : s.title, two = o.num == null || o.who ? s.artist : f ? f[2].replace(/^(feat|ft)\b\.?/i, 'feat.') : '';
-  return `<div class="row" role="button" tabindex="0" data-song="${esc(s.id)}" data-from="${esc(from)}">${o.num != null ? `<span class="num">${String(o.num).padStart(2, '0')}</span>` : `<span class="art">${img(s.ak)}${BEAT}</span>`}<div class="txt"><b class="cut">${esc(title)}</b>${two ? `<span class="cut">${esc(two)}</span>` : ''}</div>${o.time ? `<span class="time">${time(s.dur)}</span>` : ''}${o.plain ? '' : `<button class="dots" data-act="song-menu" data-id="${esc(s.id)}" aria-label="Options for ${esc(s.title)}">${I.dots}</button>`}</div>`;
+  return `<div class="row" role="button" tabindex="0" data-song="${esc(s.id)}" data-from="${esc(from)}">${o.num != null ? `<span class="num">${String(o.num).padStart(2, '0')}</span>` : `<span class="art">${img(s.ak)}${BEAT}</span>`}<div class="txt"><b class="cut">${esc(title)}</b>${two || s.online ? `<span class="cut">${badge(s)}${esc(two || s.artist)}</span>` : ''}</div>${o.time ? `<span class="time">${time(s.dur)}</span>` : ''}${o.plain ? '' : `<button class="dots" data-act="song-menu" data-id="${esc(s.id)}" aria-label="Options for ${esc(s.title)}">${I.dots}</button>`}</div>`;
 };
 const card = (a) => `<button class="card" data-go="album-${esc(a.key)}">${img(a.key)}<b class="cut">${esc(a.title)}</b><span class="cut">${esc(a.artist)}</span></button>`;
 const head = (t) => `<div class="head"><h1>${t}</h1></div>`;
@@ -170,13 +170,14 @@ function hang(inside) {
 }
 const face1 = (n, s) => `<button class="face" data-go="${esc(artistId(n))}">${img(s.ak)}<b class="cut">${esc(n)}</b></button>`;
 const LISTS = {
-  favs: ['Favourites', () => saved.favs.map((i) => songs.get(i)).filter((s) => s && all.includes(s))],
+  favs: ['Favourites', () => saved.favs.map((i) => songs.get(i)).filter((s) => s && (s.online || all.includes(s)))],
   recent: ['Recently added', () => [...all].sort((a, b) => b.added - a.added).slice(0, 100)],
   most: ['On repeat', () => all.filter(plays).sort((a, b) => plays(b) - plays(a)).slice(0, 50)],
 };
 const artistId = (a) => 'artist-' + slug(a);
 const genreId = (g) => 'genre-' + encodeURIComponent(g).replace(/[^\w]/g, '');
 function group(id) {
+  if (id === 'net') return { title: 'Online', songs: netFound() };
   if (id === 'all') return { title: 'Songs', songs: sorted() };
   if (id.startsWith('album-')) { const a = albums.get(id.slice(6)); return a && { ...a, art: a.key }; }
   if (id.startsWith('artist-')) { const l = all.filter((s) => artistId(s.artist) === id).sort((a, b) => plays(b) - plays(a) || byTitle(a, b)); return l.length ? { title: l[0].artist, songs: l, art: l[0].ak, person: true } : null; }
@@ -190,7 +191,7 @@ const sorted = () => { const l = [...all]; return saved.sort === 'artist' ? l.so
 /* What kind of file it is. "Lossless" only when it really is. */
 const isPure = (s) => /^(flac|alac|wav|aiff?|ape|dsf|dff)$/i.test(s?.fmt || '');
 /* The badge reads Lossless, as the person wants it. A tap on it, or a switch in Settings, shows what the file really is. */
-const kind = (s, long, real = saved.real) => isPure(s) || !real ? I.pure + 'Lossless' : I.bars + (s?.fmt || 'MP3') + (long && s?.kbps ? ` ${s.kbps} kbps` : '');
+const kind = (s, long, real = saved.real) => s?.online ? I.net + esc(place2(s)) : isPure(s) || !real ? I.pure + 'Lossless' : I.bars + (s?.fmt || 'MP3') + (long && s?.kbps ? ` ${s.kbps} kbps` : '');
 /* The first start, and a phone without songs. */
 const welcome = (title) => (title ? head(title) : '') + `<div class="hello">${MARK}` + (!shell || access === 'yes'
   ? `<h1>${scanning ? 'Looking for your songs' : 'No songs found yet'}</h1><p>${scanning ? 'This takes a moment the first time.' : 'Copy MP3 files to the Music or Download folder on this phone. They show up here by themselves.'}</p>${scanning ? '' : '<button class="pill fill" data-act="add">Look again</button>'}`
@@ -240,11 +241,11 @@ const draw = {
       + `<h2>More to hear</h2><div class="grid">${[...albums.values()].sort((a, b) => a.added - b.added).slice(0, 12).map(card).join('')}</div>`;
   },
   search() {
-    const t = $('q').value.trim().toLowerCase();
-    if (!t) return genreTiles() + `<h2 data-go="artists">Artists${I.into}</h2>` + artistRows(30);
+    if (NET.on) return netPage(); const t = $('q').value.trim().toLowerCase(), online = shell && t ? `<div class="pair" style="margin-top:16px"><button class="pill" data-act="net" data-net="there">${I.net}Search online</button></div>` : '';
+    if (!t) return swap() + genreTiles() + `<h2 data-go="artists">Artists${I.into}</h2>` + artistRows(30);
     const words = t.split(/\s+/); found = all.filter((s) => { const h = `${s.title} ${s.artist} ${s.album} ${s.genre} ${decade(s)}`.toLowerCase(); return words.every((w) => h.includes(w)); }).sort((a, b) => b.title.toLowerCase().startsWith(t) - a.title.toLowerCase().startsWith(t) || byTitle(a, b)).slice(0, 200);
     const al = [...albums.values()].filter((a) => words.every((w) => `${a.title} ${a.artist}`.toLowerCase().includes(w)));
-    return (found.length ? (al.length ? `<div class="shelf" style="margin-bottom:12px">${al.slice(0, 12).map(card).join('')}</div>` : '') + `<div class="rows">${found.map((s) => row(s, 'found')).join('')}</div>` : `<div class="empty"><b>Nothing matches “${esc($('q').value.trim())}”</b>Try part of a title, an artist or an album.</div>`);
+    return swap() + (found.length ? (al.length ? `<div class="shelf" style="margin-bottom:12px">${al.slice(0, 12).map(card).join('')}</div>` : '') + `<div class="rows">${found.map((s) => row(s, 'found')).join('')}</div>` : `<div class="empty"><b>Nothing matches “${esc($('q').value.trim())}”</b>Try part of a title, an artist or an album.</div>`) + online;
   },
 };
 /* The lists behind Library. Each is a page of its own. */
@@ -459,7 +460,7 @@ function land(i) {
 $('solo').onclick = () => { if (page && !SUBS[page]) go(TABS[tab][0]); else if (small) { small = false; layout(); } else go(TABS[lastTab][0]); };
 $('side').addEventListener('click', () => { if (mode() === 'small') { if (tab === 4 && !page) { small = false; layout(); } else go('search'); setTimeout(() => $('q').focus(), 60); } });
 $('q').addEventListener('input', () => { $('clear').hidden = !$('q').value; render('search'); $('search').scrollTop = 0; });
-$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('q').blur(); });
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { $('q').blur(); if (NET.on) void goNet(); } });
 $('clear').onclick = (e) => { e.preventDefault(); $('q').value = ''; $('clear').hidden = true; render('search'); };
 
 /* Scrolling down folds the dock into one row; scrolling up opens it again. */
@@ -497,7 +498,8 @@ async function urlOf(s) { if (s.src) return s.src; const f = loose.get(s.id) || 
 let sent = '';
 async function load(play, from = 0) {
   const s = cur(); if (!s) return;
-  counted = false; remember(from, true); void face(s); layout(); heardNow(s); if (shell && saved.online) findCover(s.ak, true);
+  if (s.online && !moduleOn(s.online)) { toast(`${place2(s)} is switched off`); if (queue.some((id) => !songs.get(id)?.online)) next(); return; }
+  counted = false; remember(from, true); void face(s); layout(); if (!s.online) { heardNow(s); if (shell && saved.online) findCover(s.ak, true); }
   if (shell) {
     const list = queue.join('\n'); sound.src = s.id; sound.t = from; sound.at = performance.now(); sound.duration = s.dur;
     if (list === sent) shell.jump(pos, Math.round(from * 1000), !!play); else { sent = list; shell.load(list, pos, Math.round(from * 1000), !!play); }
@@ -519,16 +521,16 @@ window.__sound = (m) => {
   if (!m.n) { if (sound.src) { sound.t = sound.currentTime; sound.src = ''; sound.on = false; sent = ''; sound.dispatchEvent(new Event('pause')); } return; }
   if (queue[m.i] !== m.id) { const i = queue.indexOf(m.id); if (i < 0) return; m.i = i; }
   const moved = m.i !== pos; pos = m.i; sound.src = m.id; sound.hear(m);
-  if (moved) { remember(m.t); void face(cur()); heardNow(cur()); if (saved.online) findCover(cur().ak, true); }
+  if (moved) { remember(m.t); void face(cur()); if (!cur().online) { heardNow(cur()); if (saved.online) findCover(cur().ak, true); } }
   if (m.slept) { sleepAt = 0; sleepEnd = false; buttons(); }
-  if (m.bad) toast('One file could not be played');
+  if (m.bad) toast(m.offline ? 'No internet for this song' : cur()?.online ? 'One online song could not be played' : 'One file could not be played');
   for (const id of JSON.parse(shell.heard())) saved.plays[id] = (saved.plays[id] || 0) + 1;
   clock(); resync();
 };
 function remember(t, loading) { if (shell && sent && !loading && queue.join('\n') !== sent) { sent = queue.join('\n'); shell.queue(sent, pos); } const s = cur(); if (s) { saved.last = { id: s.id, t: t ?? sound.currentTime, queue: queue.slice(0, 3000), pos: Math.min(pos, 2999) }; save(); } }
 let faceJob = 0;
 async function face(s) {
-  const job = ++faceJob; $('m-title').textContent = $('p-title').textContent = $('s-title').textContent = s.title; $('m-artist').textContent = $('p-artist').textContent = $('s-artist').textContent = s.artist;
+  const job = ++faceJob; $('m-title').textContent = $('p-title').textContent = $('s-title').textContent = s.title; $('p-artist').textContent = $('s-artist').textContent = s.artist; $('m-artist').textContent = (s.online ? place2(s) + ' · ' : '') + s.artist;
   $('m-art').src = $('s-img').src = pic(s.ak); $('p-kind').innerHTML = kind(s, true);
   $('p-img').src = pic(s.ak, 1); feel(); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) { void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {}); }
   if (!shell && 'mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || '', artwork: [{ src: new URL(pic(s.ak, 1), location.href).href, sizes: '512x512' }] });
@@ -620,7 +622,7 @@ async function lyricsOf(s, again) {
   if (typeof own === 'string') return { words: own, timed: parse(own) }; if (own?.words) return { words: own.words, timed: parse(own.sync || '') };
   let b = null;
   try {
-    if (shell) { const r = await fetch('head/' + s.id.slice(2)); if (r.ok) b = await r.arrayBuffer(); }
+    if (s.online) b = null; else if (shell) { const r = await fetch('head/' + s.id.slice(2)); if (r.ok) b = await r.arrayBuffer(); }
     else if (s.sample) { const d = DEMO[s.id]; return d ? { words: d, timed: parse(d) } : null; }
     else { const f = loose.get(s.id) || await DB.run('files', 'readonly', (t) => t.get(s.id)); if (f) { const n = new Uint8Array(await f.slice(0, 10).arrayBuffer()); b = await f.slice(0, 10 + ((n[6] & 127) << 21 | (n[7] & 127) << 14 | (n[8] & 127) << 7 | n[9] & 127)).arrayBuffer(); } }
   } catch { /* none */ }
@@ -751,7 +753,7 @@ function tend() {
 function resync() { if (!alive.on || !alive.moves.length) return; const off = Math.abs(sound.currentTime - alive.t0 - (performance.now() - alive.w0) / 1000); if (off > .35) { rest(180); alive.on = false; tend(); } else if (off > .03) glow(); }
 /* The beat of a song is counted once. The app does it from the file, a little ahead for the next song too. */
 function feel() {
-  const s = cur(); if (!s || !saved.pulse) return; if (alive.id !== s.id) { alive.id = s.id; alive.b = felt.get(s.id) || null; tend(); } if (alive.b || document.hidden || sound.paused) return; const id = s.id;
+  const s = cur(); if (!s || !saved.pulse) return; if (alive.id !== s.id) { alive.id = s.id; alive.b = felt.get(s.id) || null; tend(); } if (s.online) return; if (alive.b || document.hidden || sound.paused) return; const id = s.id;
   clearTimeout(alive.ask); alive.ask = setTimeout(async () => {
     if (alive.id !== id || alive.b || sound.paused) return; if (shell) { shell.pulse?.(id, songs.has(queue[pos + 1]) ? queue[pos + 1] : ''); return; }
     try { const d = await (await fetch(sound.src)).arrayBuffer(); if (d.byteLength > 4e7) return; const w = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(d), x = new Float32Array(w.getChannelData(0)); if (w.numberOfChannels > 1) { const y = w.getChannelData(1); for (let i = 0; i < x.length; i++) x[i] = (x[i] + y[i]) / 2; } felt1(id, await Pulse.fromSound(x, w.sampleRate)); } catch { /* it stays still */ }
@@ -793,16 +795,16 @@ const trio = () => `<div class="trio"><button data-do="shuffle" aria-pressed="${
 function trioGo(a, b, again) { if (a === 'shuffle') acts.shuffle(true); else if (a === 'repeat') { saved.repeat = (saved.repeat + 1) % 3; shell?.repeat(saved.repeat); save(); buttons(); } else if (a === 'timer') { sleepSheet(); return true; } else return false; again(); return true; }
 function songMenu(s) {
   const own = page.startsWith('list-') && saved.lists.find((u) => 'list-' + u.id === page && u.ids.includes(s.id)), playing = sheet.to && s === cur(), again = () => songMenu(s);
-  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${playing ? `<div style="height:8px"></div>${trio()}` : ''}${opt('fav', isFav(s.id) ? I.starred : I.star, isFav(s.id) ? 'Remove from favourites' : 'Add to favourites')}${opt('list', I.lists, 'Add to a playlist')}${playing ? '' : opt('next', I.after, 'Play next') + opt('last', I.queue, 'Play last')}${opt('album', I.albums, 'Go to album')}${opt('cover', I.image, 'Change the cover')}${own ? opt('unlist', I.cross, 'Remove from this playlist') : ''}${s.sample ? '' : opt('del', I.bin, 'Remove from VORTX')}</div>`, (a) => {
+  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${playing ? `<div style="height:8px"></div>${trio()}` : ''}${opt('fav', isFav(s.id) ? I.starred : I.star, isFav(s.id) ? 'Remove from favourites' : 'Add to favourites')}${opt('list', I.lists, 'Add to a playlist')}${playing ? '' : opt('next', I.after, 'Play next') + opt('last', I.queue, 'Play last')}${s.online ? opt('more', I.search, 'More by this artist') + (s.page ? opt('page', I.net, 'Open on ' + esc(place2(s))) : '') : opt('album', I.albums, 'Go to album') + opt('cover', I.image, 'Change the cover')}${own ? opt('unlist', I.cross, 'Remove from this playlist') : ''}${s.sample || s.online ? '' : opt('del', I.bin, 'Remove from VORTX')}</div>`, (a) => {
     if (trioGo(a, null, again)) return; shut();
     if (a === 'next' || a === 'last') { if (!cur()) { playList([s.id]); return; } a === 'next' ? queue.splice(pos + 1, 0, s.id) : queue.push(s.id); remember(); buttons(); toast(a === 'next' ? 'Plays next' : 'Plays last'); }
-    if (a === 'fav') fav(s.id); if (a === 'album') toAlbum(s);
+    if (a === 'fav') fav(s.id); if (a === 'album' || a === 'more') toAlbum(s); if (a === 'page') shell?.link?.(s.page);
     if (a === 'list') later(() => pickList(s.id)); if (a === 'unlist') { own.ids = own.ids.filter((x) => x !== s.id); save(); refresh(); }
     if (a === 'cover') later(() => coverSheet(s));
     if (a === 'del') later(() => ask(`<h3>Remove “${esc(s.title)}” from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 file itself stays on your phone.</div>${opt('yes', I.bin, 'Remove')}${opt('no', I.back, 'Keep it')}</div>`, (x) => { shut(); if (x === 'yes') void remove([s.id]); }));
   });
 }
-const toAlbum = (s) => { if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } go('album-' + s.ak); };
+const toAlbum = (s) => { if (s.online) { netFind(s.artist); return; } if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } go('album-' + s.ak); };
 function pickList(id) { ask(`<h3>Add to a playlist</h3><div class="body">${opt('+', I.plus, 'New playlist')}${saved.lists.map((u) => opt(esc(u.id), I.lists, esc(u.name), `<span class="r">${many(u.ids.length, 'song')}</span>`)).join('')}</div>`, (a) => { if (a === '+') { newList(id); return; } const u = saved.lists.find((x) => x.id === a); if (!u.ids.includes(id)) u.ids.push(id); save(); shut(); toast(`Added to ${u.name}`); stale.add('home'); }); }
 /* A new playlist starts with a lettering of its own, so no two look the same. */
 function newList(id) {
@@ -816,7 +818,7 @@ function newList(id) {
 function rename(u) { ask(`<h3>Rename playlist</h3><div class="field"><input id="list-name" value="${esc(u.name)}" aria-label="Playlist name" maxlength="60" autocomplete="off"><button class="pill fill" data-do="ok">Save</button></div>`, () => { const n = $('list-name').value.trim(); if (n) { u.name = n; save(); shut(); refresh(); } }); $('list-name').onkeydown = (e) => { if (e.key === 'Enter') sheetGo?.('ok'); }; later(() => $('list-name')?.focus()); }
 function showQueue() {
   const l = queue.slice(pos + 1, pos + 101);
-  ask(`<h3>Up next</h3>${trio()}<div class="body">${l.length ? l.map((id, i) => { const s = songs.get(id); return s ? `<div class="opt" style="padding-block:4px"><button data-do="${i}" style="display:flex;gap:13px;align-items:center;flex:1;text-align:start">${img(s.ak, 0, 'style="width:44px;height:44px;border-radius:7px;object-fit:cover"')}<span style="flex:1"><b class="cut" style="display:block;font-weight:500">${esc(s.title)}</b><small class="cut">${esc(s.artist)}</small></span></button><button class="dots" data-do="x${i}" aria-label="Remove ${esc(s.title)}">${I.cross}</button></div>` : ''; }).join('') : `<div class="empty"><b>That was the last song</b>Turn on repeat, or play an album to fill this list.</div>`}</div>`, (a) => {
+  ask(`<h3>Up next</h3>${trio()}<div class="body">${l.length ? l.map((id, i) => { const s = songs.get(id); return s ? `<div class="opt" style="padding-block:4px"><button data-do="${i}" style="display:flex;gap:13px;align-items:center;flex:1;text-align:start">${img(s.ak, 0, 'style="width:44px;height:44px;border-radius:7px;object-fit:cover"')}<span style="flex:1"><b class="cut" style="display:block;font-weight:500">${esc(s.title)}</b><small class="cut">${badge(s)}${esc(s.artist)}</small></span></button><button class="dots" data-do="x${i}" aria-label="Remove ${esc(s.title)}">${I.cross}</button></div>` : ''; }).join('') : `<div class="empty"><b>That was the last song</b>Turn on repeat, or play an album to fill this list.</div>`}</div>`, (a) => {
     if (trioGo(a, null, showQueue)) return;
     if (a[0] === 'x') { queue.splice(pos + 1 + +a.slice(1), 1); remember(); buttons(); const y = $('sheet').querySelector('.body').scrollTop; showQueue(); $('sheet').querySelector('.body').scrollTop = y; } else { pos += 1 + +a; shut(); void load(true); }
   });
@@ -878,22 +880,23 @@ function coverSheet(s) {
 const profile = () => `<div class="set"><button data-do="me"><span class="mepic">${art.has('look:me') ? `<img alt="" src="${esc(pic('look:me'))}">` : I.me}</span>${line2('Your photo', art.has('look:me') ? 'Tap to change it' : 'Tap to choose one. It shows at the top of every page')}</button></div>`;
 const line2 = (t, small) => `<div class="x">${t}${small ? `<small>${small}</small>` : ''}</div>`, sw1 = (k, t, small) => `<div class="tgl">${line2(t, small)}<div class="tg" data-key="${k}" tabindex="0" aria-label="${t}"></div></div>`, link = (a, icon, t, r = '', small = '') => `<button data-do="${a}">${icon}${line2(t, small)}<span class="r">${r}</span></button>`;
 function settings() {
-  const own = [...songs.values()].filter((s) => !s.sample).length;
+  const own = [...songs.values()].filter((s) => !s.sample && !s.online).length;
   ask(`<h3>Settings</h3><div class="body">${profile()}${shell ? `<div class="set">${updateRow()}</div>` : ''}
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
     <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) + link('lack', I.explore, 'Pick missing covers', '', `<span id="cm">${lackNews()}</span>`) : ''}</div>
-    <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light follows the drums and the bass')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
+    ${shell ? `<div class="lab">Online music</div><div class="set">${link('sources', I.net, 'External Media Sources', modules().length ? `${modules().filter((m) => m.on).length} on` : '', 'Connect open music services')}</div>` : ''}<div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light follows the drums and the bass')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
     <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
-    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search.' : ''}</div></div>`, (a) => {
+    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search. What you search for under Online goes to the sources you connected, and to nobody else.' : ''}</div></div>`, (a) => {
     if (a === 'add') { shut(); $('files').click(); }
     if (a === 'me') { photoFor = 'me'; $('photo').click(); }
     if (a === 'look') { shell.forget(); shut(); wantCovers(true); toast('Looking for covers'); }
+    if (a === 'sources') sourceSheet();
     if (a === 'lack') { shut(); pickCovers(); }
     if (a === 'scan') { shut(); scan(true); }
     if (a === 'unhide') { saved.hide = []; save(); shut(); refresh(); toast('All songs are back'); }
     if (a === 'update') { if (update.kind === 'new' || update.kind === 'ready') install(); else if (update.kind !== 'busy') void check(); }
-    if (a === 'wipe') ask(`<h3>Remove all ${own} songs from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 files stay on your phone. Playlists lose these songs.</div>${opt('yes', I.bin, 'Remove all')}${opt('no', I.back, 'Keep them')}</div>`, (x) => { shut(); if (x === 'yes') void remove([...songs.values()].filter((s) => !s.sample).map((s) => s.id)); });
+    if (a === 'wipe') ask(`<h3>Remove all ${own} songs from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 files stay on your phone. Playlists lose these songs.</div>${opt('yes', I.bin, 'Remove all')}${opt('no', I.back, 'Keep them')}</div>`, (x) => { shut(); if (x === 'yes') void remove([...songs.values()].filter((s) => !s.sample && !s.online).map((s) => s.id)); });
   });
   $('sheet').dataset.is = 'settings'; countLacking();
   const done = { pulse: () => { feel(); tend(); }, light: (v) => { Glass.light = v; paned = false; for (const k in G) G[k].rest(false); pane.hide(); mistNow(); wake(); }, fps: meter, samples: refresh, online: netRules, mobile: netRules, real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
@@ -984,7 +987,7 @@ function loners(list) {
   return out;
 }
 function phoneSongs(list) {
-  songs.clear(); const alone = loners(list);
+  { const l = [...songs.values()].filter((s) => s.online); songs.clear(); for (const s of l) songs.set(s.id, s); netBack(); } const alone = loners(list);
   for (const m of list) {
     let title = m.title, artist = /^<unknown>$/i.test(m.artist) ? '' : m.artist, album = alone.has(m.albumId) || (m.album === m.folder && !artist) ? '' : m.album;
     if (!artist) { const c = title.replace(/_/g, ' ').replace(/^\d{1,3}[\s.\-]+(?=\D)/, '').split(/\s+-\s+/); if (c.length > 1) { artist = c.shift().trim(); title = c.join(' - ').trim(); } else title = c[0].trim() || title; }
@@ -1008,6 +1011,107 @@ window.__toast = (t) => toast(t);
 let toastJob = 0; function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastJob); if (!stay) toastJob = setTimeout(() => $('toast').classList.remove('on'), 2200); }
 function fav(id) { saved.favs = isFav(id) ? saved.favs.filter((x) => x !== id) : [id, ...saved.favs]; save(); buttons(); toast(isFav(id) ? 'Added to favourites' : 'Removed from favourites'); stale.add('home'); if (page === 'list-favs') void openPage(page, true); }
 
+/* ---------- Online music ---------- */
+/* This is the bridge between three things that do not know each other: the sources (sources.js), the search page, and the player.
+   A song from a source gets the same shape as one from the phone, so queue, player, lyrics and playlists take it as it is. It
+   never mixes into the library, and it carries the name of its source wherever it shows up. */
+const NET = { on: false, lang: '', from: '', key: '', busy: 0, found: null, bad: [] }, answers = new Map(); let netNo = 0;
+const LANGS = [['', 'Any language'], ...['Hindi', 'Punjabi', 'English', 'Tamil', 'Telugu', 'Haryanvi', 'Bhojpuri', 'Marathi', 'Bengali', 'Gujarati', 'Malayalam', 'Kannada', 'Urdu', 'Korean', 'Spanish'].map((x) => [x.toLowerCase(), x])];
+const isNet = (id) => !!id && id.startsWith('x-'), modules = () => saved.sources || [], moduleOf = (k) => modules().find((m) => m.id === k), moduleOn = (k) => !!moduleOf(k)?.on, place2 = (s) => moduleOf(s.online)?.source.name || 'Online';
+const badge = (s) => s.online ? `<i class="src">${esc(place2(s))}</i>` : '';
+/* The app does the asking: only over https, only the servers a source named, and nothing about the person goes along. */
+const reach = (url, hosts) => new Promise((ok, no) => {
+  if (!shell?.source) { no(new Sources.Refused('Only in the Android app', 'Sources can be connected in the Android app.')); return; } const n = ++askNo, late = setTimeout(() => { if (asked.delete(n)) no(new Sources.Refused('No answer', 'It took too long. Check your internet and try again.')); }, 25000);
+  asked.set(n, (t) => { clearTimeout(late); let a; try { a = JSON.parse(t); } catch { a = { error: 'odd' }; } if (!a.error) { ok(a); return; } no(a.error === 'offline' ? new Sources.Refused('No internet', 'It could not be reached. Check your internet and try again.') : a.error === 'host' ? new Sources.Refused('Sent somewhere else', 'The server passed the request on to a place the source did not name, so VORTX stopped.') : new Sources.Refused('An unexpected answer', 'The answer was not text, or far too big.')); }); shell.source(n, url, hosts.join(' '));
+});
+const saying = (e) => e instanceof Sources.Refused ? e : new Sources.Refused('Something went wrong', 'Try again in a moment.');
+
+function netSong(from, o) {
+  const id = o.key || `x-${from}-${/^[\w-]{1,40}$/.test(o.id) ? o.id : slug(o.id)}`, s = { albumArtist: '', track: 0, disc: 1, kbps: 0, fmt: '', added: 0, id, ak: id, online: from, title: o.title, artist: o.artist, album: o.album || '', genre: o.genre || '', year: o.year || '', dur: o.dur || 0, cover: o.cover, audio: o.audio, page: o.page };
+  songs.set(id, s); if (!art.has(id)) art.set(id, { full: `net/${id}?big`, thumb: `net/${id}` }); return s;
+}
+/* Tells the app where the sound and the picture of a song are. A source that is switched off gives no sound. */
+const know = (l) => { if (l.length) shell?.know?.(JSON.stringify(l.map((s) => ({ id: s.id, title: s.title, artist: s.artist, album: s.album, art: s.cover, url: moduleOn(s.online) ? s.audio : '' })))); return l; };
+/* Only what is in the queue, in the favourites or in a playlist is remembered. */
+function keepNet() { const o = {}; for (const id of [...(saved.last?.queue || []), ...saved.favs, ...saved.lists.flatMap((u) => u.ids)]) { const s = isNet(id) && !o[id] && songs.get(id); if (s) o[id] = { from: s.online, title: s.title, artist: s.artist, album: s.album, genre: s.genre, year: s.year, dur: s.dur, cover: s.cover, audio: s.audio, page: s.page }; } saved.net = o; }
+function netBack() { know(Object.entries(saved.net || {}).filter(([, o]) => moduleOf(o.from)).map(([id, o]) => songs.get(id) || netSong(o.from, { ...o, key: id }))); }
+
+/* One question goes to every source that is on. Their songs come in turns: the best of each first. */
+async function goNet() {
+  const q = $('q').value.trim(); $('q').blur(); if (!q && !NET.lang) return; const l = modules().filter((m) => m.on), key = [NET.lang, q.toLowerCase(), l.map((m) => m.id + m.source.version)].join('|'), no = ++netNo; if (!l.length) { netShow(); return; }
+  if (q) { saved.asked = [q, ...(saved.asked || []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8); save(); } NET.key = key; NET.bad = []; const was = answers.get(key); if (was) { NET.found = was; NET.busy = 0; netShow(); $('search').scrollTop = 0; return; }
+  const words = q ? (NET.lang && !q.toLowerCase().includes(NET.lang) ? `${q} ${NET.lang}` : q) : `${NET.lang} songs`, got = l.map(() => []); NET.found = []; NET.busy = l.length; netShow(); $('search').scrollTop = 0;
+  await Promise.all(l.map(async (m, i) => { try { got[i] = know((await Sources.search(m.source, words, reach, m.values)).map((o) => netSong(m.id, o))); } catch (e) { if (no === netNo) NET.bad.push(m.source.name + ': ' + saying(e).message); } if (no !== netNo) return; NET.busy--; const all = []; for (let k = 0; k < Math.max(...got.map((g) => g.length)); k++) for (const g of got) if (g[k]) all.push(g[k]); NET.found = all; netShow(); }));
+  if (no === netNo && !NET.bad.length) { answers.set(key, NET.found); if (answers.size > 30) answers.delete(answers.keys().next().value); }
+}
+function netShow() { if (tab === 4 && !page && NET.on) render('search'); else stale.add('search'); }
+const netFound = () => (NET.found || []).filter((s) => !NET.from || s.online === NET.from);
+const swap = () => `<div class="sorts"><button data-act="net" data-net="here" aria-pressed="${!NET.on}">On this phone</button><button data-act="net" data-net="there" aria-pressed="${NET.on}">Online</button></div>`;
+function netPage() {
+  const chip = (k, v, t, on) => `<button data-act="net" data-net="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`, q = $('q').value.trim(), on = modules().filter((m) => m.on), fresh = NET.key === [NET.lang, q.toLowerCase(), on.map((m) => m.id + m.source.version)].join('|');
+  let h = swap(); if (!shell) return h + '<div class="empty"><b>Online music plays in the Android app</b>This page only has the songs you add.</div>';
+  if (!on.length) return h + `<div class="empty"><b>${modules().length ? 'All sources are switched off' : 'No source connected yet'}</b>${modules().length ? 'Switch one on to search online.' : 'Connect an open music service once, then search it here.'}</div><div class="pair"><button class="pill fill" data-act="net" data-net="set">${I.net}External Media Sources</button></div>`;
+  h += `<div class="sorts slide">${LANGS.map((l) => chip('lang', l[0], l[1], NET.lang === l[0])).join('')}</div>`; if (on.length > 1) h += `<div class="sorts slide">${chip('from', '', 'All sources', !NET.from)}${on.map((m) => chip('from', m.id, m.source.name, NET.from === m.id)).join('')}</div>`;
+  if (!fresh) return h + (q || NET.lang ? `<div class="pair"><button class="pill fill" data-act="net" data-net="ask">${I.search}Search online</button></div>` : '') + (q ? '' : (saved.asked || []).length ? `<h2>Searched before</h2><div class="rows">${saved.asked.map((x) => `<div class="row" role="button" tabindex="0" data-act="net" data-net="again" data-v="${esc(x)}"><div class="txt"><b class="cut">${esc(x)}</b></div></div>`).join('')}</div>` : `<div class="empty"><b>Search ${esc(on.map((m) => m.source.name).join(', '))}</b>Type a song or an artist, choose a language if you like, then press search.</div>`);
+  const l = netFound(); return h + (l.length ? `<div class="rows">${l.map((s) => row(s, 'net', { time: 1 })).join('')}</div>` : NET.busy ? '<div class="note">Looking…</div>' : NET.bad.length ? '' : `<div class="empty"><b>Nothing found online</b>Try other words, or only the name of the artist.</div>`) + NET.bad.map((x) => `<div class="note">${esc(x)}</div>`).join('');
+}
+const netTaps = {
+  here: () => { NET.on = false; render('search'); }, there: () => { NET.on = true; render('search'); if ($('q').value.trim()) void goNet(); }, set: () => sourceSheet(), ask: () => void goNet(), again: (d) => { $('q').value = d.v; $('clear').hidden = false; void goNet(); },
+  lang: (d) => { NET.lang = d.v; const x = $('search').querySelector('.slide')?.scrollLeft || 0; render('search'); const e = $('search').querySelector('.slide'); if (e) e.scrollLeft = x; if ($('q').value.trim() || d.v) void goNet(); }, from: (d) => { NET.from = d.v; render('search'); },
+};
+const netFind = (words) => { if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } NET.on = true; NET.lang = NET.from = ''; $('q').value = words; $('clear').hidden = false; stale.add('search'); go('search'); void goNet(); };
+
+/* ---------- External Media Sources: connect, switch, update, remove ---------- */
+const EXAMPLE = () => 'https://github.com/' + (shell?.repo?.() || 'subhanshu08dec-dev/vortx');
+const ticks = (l) => `<div class="steps">${l.map(([s, t, small]) => `<div class="${s}"><i>${s === 'ok' ? I.tick : s === 'no' ? I.cross : ''}</i><div>${esc(t)}${small ? `<small>${esc(small)}</small>` : ''}</div></div>`).join('')}</div>`;
+function sourceSheet(link1 = '', trouble = null) {
+  const l = modules(); ask(`<h3>External Media Sources</h3><div class="body"><div class="setnote lead">Connect an open music service, then search and play its songs in VORTX. Paste the link of its GitHub project or of its source file.</div>
+    <div class="field"><input id="src-link" value="${esc(link1)}" placeholder="https://github.com/…" aria-label="Link of the source" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="pair"><button class="pill fill" data-do="connect">${I.net}Connect Source</button></div>
+    ${trouble ? `<div class="trouble"><b>${esc(trouble.title)}</b>${esc(trouble.message)}</div>` : ''}${l.length ? '' : `<button class="news example" data-do="example">${I.songs}<div><b>Try the example</b><span>Audius: whole songs by independent artists, free, no account</span></div></button>`}
+    ${l.length ? '<div class="lab">Installed</div>' : ''}${l.map((m) => `<div class="set module"><div class="tgl"><span class="tile1">${esc(m.source.name[0])}</span><div class="x">${esc(m.source.name)}<small>Version ${esc(m.source.version)} by ${esc(m.source.author)}</small></div><div class="tg" data-key="${esc(m.id)}" tabindex="0" aria-label="${esc(m.source.name)} on or off"></div></div><div class="deeds"><button data-do="update:${esc(m.id)}">Update</button><button data-do="about:${esc(m.id)}">Details</button><button data-do="remove:${esc(m.id)}">Remove</button></div></div>`).join('')}
+    <div class="setnote lead">A source is only a description, never a program. It cannot see your songs or files. VORTX does not connect services that keep other apps out.</div></div>`, (a) => {
+    const [what, id] = a.split(':'), m = moduleOf(id); if (what === 'connect') void connect($('src-link').value); if (what === 'example') { $('src-link').value = EXAMPLE(); void connect(EXAMPLE()); }
+    if (what === 'update') void renew(m); if (what === 'about') aboutSource(m); if (what === 'remove') later(() => ask(`<h3>Remove ${esc(m.source.name)}?</h3><div class="body"><div class="opt" style="color:var(--soft)">Its songs leave your queue, favourites and playlists. Songs on your phone stay as they are.</div>${opt('yes', I.bin, 'Remove')}${opt('no', I.back, 'Keep it')}</div>`, (x) => { if (x === 'yes') dropSource(m); sourceSheet(); }));
+  });
+  for (const t of $('sheet').querySelectorAll('.tg')) { const m = moduleOf(t.dataset.key); Motion.toggle(t, m.on, (v) => switchSource(m, v)); t.parentNode.addEventListener('click', (e) => { if (!t.contains(e.target)) live.get(t).flip(); }); }
+  $('src-link').onkeydown = (e) => { if (e.key === 'Enter') sheetGo?.('connect'); };
+}
+let checkNo = 0;
+/* The checks are shown one by one while they happen. Nothing is added before the person says yes. */
+async function connect(text, chosen) {
+  const no = ++checkNo, done = [], show = (now) => { if (no === checkNo) ask(`<h3>Checking the source</h3><div class="body">${ticks([...done, ['now', now]])}<div class="pair"><button class="pill" data-do="stop">Cancel</button></div></div>`, () => { checkNo++; sourceSheet(text); }); }, fail = (e) => { if (no === checkNo) sourceSheet(text, saying(e)); };
+  try {
+    show('Is the link safe?'); const at = Sources.locate(text); done.push(['ok', 'The link is safe', at.from]); show('Looking for the source file'); const r = await Sources.load(chosen || text, reach); if (no !== checkNo) return;
+    if (r.files) { if (r.files.length === 1) { void connect(text, r.files[0]); return; } ask(`<h3>Which one?</h3><div class="body">${r.files.map((f, i) => opt(String(i), I.net, esc(f.split('/').pop().replace('.json', '')))).join('')}</div>`, (a) => void connect(text, r.files[+a])); return; }
+    done.push(['ok', 'Source file found', `VORTX source file, format ${Sources.FORMAT}`], ['ok', 'Only data, no program code'], ['ok', 'Its servers are named and public', r.source.hosts.join(', ')]); const was = moduleOf(r.source.id); if (was && was.url !== r.url) throw new Sources.Refused('Already installed', `A source with the name “${was.source.id}” is there already. Remove it first if you want this one.`);
+    if (r.source.settings.length) { askValues(r, done, was?.values || {}); return; } show('A trial search'); const n = (await Sources.search(r.source, r.source.test, reach)).length; if (no !== checkNo) return; if (!n) throw new Sources.Refused('The trial search found nothing', `“${r.source.test}” gave no songs that can be played.`); done.push(['ok', `Trial search works`, `“${r.source.test}” found ${many(n, 'song')}`]); permit(r, done, {});
+  } catch (e) { fail(e); }
+}
+const askValues = (r, done, had) => ask(`<h3>Set up ${esc(r.source.name)}</h3><div class="body">${ticks(done)}${r.source.settings.map((x) => `<div class="lab">${esc(x.label)}</div>${x.help ? `<div class="setnote lead">${esc(x.help)}</div>` : ''}${x.link ? opt('go:' + x.key, I.net, 'Get it here') : ''}<div class="field"><input data-value="${esc(x.key)}" value="${esc(had[x.key] || '')}" aria-label="${esc(x.label)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div><div class="pair foot2"><button class="pill" data-do="no">Cancel</button><button class="pill fill" data-do="ok">Check it</button></div>`, async (a) => {
+  if (a.startsWith('go:')) { shell?.link?.(r.source.settings.find((x) => x.key === a.slice(3)).link); return; } if (a !== 'ok') { sourceSheet(); return; } const v = {}; for (const i of $('sheet').querySelectorAll('[data-value]')) v[i.dataset.value] = i.value.trim(); if (Object.values(v).some((x) => !x)) { toast('Fill in every field'); return; }
+  toast('Trying it', true); try { const n = (await Sources.search(r.source, r.source.test, reach, v)).length; if (!n) throw new Sources.Refused('The trial search found nothing', 'Check what you typed.'); toast('It works'); permit(r, [...done, ['ok', 'Trial search works', many(n, 'song')]], v); } catch (e) { toast(saying(e).message); }
+});
+function permit(r, done, values, more) {
+  const s = r.source; ask(`<h3>${more ? `${esc(s.name)} wants more` : `Connect ${esc(s.name)}?`}</h3><div class="body"><div class="setnote lead">${esc(s.about)}</div>${ticks(done)}<div class="lab">It may</div>${ticks([['dot', 'Get the words you search for', s.hosts.join(', ')], ['dot', 'Play sound and show covers', 'Also from the servers its answers point to']])}<div class="lab">It may not</div>${ticks([['no', 'See your songs, files or playlists'], ['no', 'Run anything on your phone']])}
+    ${opt('terms', I.into, 'Read its terms of use')}</div><div class="pair foot2"><button class="pill" data-do="no">Cancel</button><button class="pill fill" data-do="ok">Allow</button></div>`, (a) => {
+    if (a === 'terms') { shell?.link?.(s.terms); return; } if (a !== 'ok') { sourceSheet(); return; } const was = moduleOf(s.id), m = { id: s.id, url: r.url, on: true, at: Date.now(), source: s, values }; saved.sources = was ? modules().map((x) => x === was ? m : x) : [...modules(), m]; afterSources(); saveNow(); sourceSheet(); toast(was ? `${s.name} is up to date` : `${s.name} is connected`);
+  });
+}
+/* A newer file is taken over by itself only when it asks for nothing new. */
+async function renew(m) {
+  toast('Looking for a newer version', true); try {
+    const r = await Sources.load(m.url, reach); if (!r.source || r.source.id !== m.id) throw new Sources.Refused('Another source', 'The link now leads to a different source.'); if (!Sources.newer(r.source.version, m.source.version)) { toast(`${m.source.name} is up to date`); return; }
+    const n = m.source.settings.length === r.source.settings.length ? (await Sources.search(r.source, r.source.test, reach, m.values)).length : 1; if (!n) throw new Sources.Refused('It does not work', 'The newer version found nothing, so the old one stays.');
+    const extra = Sources.wantsMore(r.source, m.source); if (extra.length) { toast('It needs your permission'); if (r.source.settings.length > m.source.settings.length) askValues(r, [['dot', 'New in this version', extra.join(', ')]], m.values); else permit(r, [['dot', 'New servers', extra.join(', ')]], m.values, true); return; } m.source = r.source; m.at = Date.now(); afterSources(); saveNow(); sourceSheet(); toast(`Updated to ${r.source.version}`);
+  } catch (e) { toast(saying(e).message); }
+}
+function aboutSource(m) { const s = m.source; ask(`<h3>${esc(s.name)}</h3><div class="body"><div class="setnote lead">${esc(s.about)}</div>${ticks([['dot', 'Version ' + s.version, 'By ' + s.author], ['dot', 'Asks', s.hosts.join(', ')], ['dot', 'Came from', m.url]])}${s.settings.length ? opt('set', I.brush, 'Change its settings') : ''}${opt('site', I.net, 'Open its website')}${opt('terms', I.into, 'Terms of use')}${opt('back', I.back, 'Back')}</div>`, (a) => { if (a === 'site') shell?.link?.(s.site); if (a === 'terms') shell?.link?.(s.terms); if (a === 'back') sourceSheet(); if (a === 'set') askValues({ source: s, url: m.url }, [], m.values); }); }
+function afterSources() { answers.clear(); NET.key = ''; if (!moduleOn(NET.from)) NET.from = ''; know([...songs.values()].filter((s) => s.online)); stale.add('home'); netShow(); }
+function switchSource(m, v) { m.on = v; save(); tickle(8); afterSources(); if (!v && cur()?.online === m.id && !sound.paused) sound.pause(); }
+function dropSource(m) {
+  const gone = (id) => songs.get(id)?.online === m.id, now = queue[pos]; if (gone(now)) sound.pause(); saved.sources = modules().filter((x) => x !== m); saved.favs = saved.favs.filter((x) => !gone(x)); for (const u of saved.lists) u.ids = u.ids.filter((x) => !gone(x)); order = order.filter((x) => !gone(x));
+  if (queue.some(gone)) { queue = queue.filter((x) => !gone(x)); pos = queue.indexOf(now); if (pos < 0) { saved.last = null; setUp(); sound.src = ''; layout(); } remember(); } for (const [id, s] of songs) if (s.online === m.id) { songs.delete(id); art.delete(id); } afterSources(); saveNow(); toast(`${m.source.name} removed`);
+}
 /* ---------- Adding MP3 files ---------- */
 const slug = (s) => { let a = 5381, b = 52711; for (const c of s.toLowerCase().trim()) { const n = c.codePointAt(0); a = (a * 33 ^ n) >>> 0; b = (b * 31 + n) >>> 0; } return a.toString(36) + b.toString(36); };
 async function shrink(blob, size) { const b = await createImageBitmap(blob), k = Math.min(1, size / Math.min(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close(); return new Promise((ok) => c.toBlob(ok, 'image/jpeg', .86)); }
@@ -1043,7 +1147,7 @@ const acts = {
   kind: () => { const s = cur(); if (!s) return; $('p-kind').innerHTML = kind(s, true, true); setTimeout(() => { if (cur() === s) $('p-kind').innerHTML = kind(s, true); }, 2600); },
   'song-menu': (b) => { const s = songs.get(b.dataset.id) || cur(); if (s) songMenu(s); }, 'go-album': () => { const s = cur(); if (s) toAlbum(s); },
   words: () => words(!document.body.classList.contains('words')), output: () => shell?.output ? shell.output() : toast('Speakers and headphones open here in the Android app'),
-  update: () => install(), lack: () => pickCovers(), covers: () => { const g = group(page); for (const k of [...new Set(g.songs.map((s) => s.ak))].slice(0, shell ? 40 : 1)) findCover(k); },
+  net: (b) => netTaps[b.dataset.net]?.(b.dataset), update: () => install(), lack: () => pickCovers(), covers: () => { const g = group(page); for (const k of [...new Set(g.songs.map((s) => s.ak))].slice(0, shell ? 40 : 1)) findCover(k); },
   shuffle: (quiet) => { saved.shuffle = !saved.shuffle; const now = queue[pos]; if (now) { if (saved.shuffle) { order = [...queue]; queue = [now, ...mixUp(queue.filter((x, i) => i !== pos))]; pos = 0; } else { queue = order.includes(now) ? [...order] : queue; pos = queue.indexOf(now); } } remember(); save(); buttons(); if (quiet !== true) toast(saved.shuffle ? 'Shuffle is on' : 'Shuffle is off'); },
   'fav-all': () => { const g = group(page), on = g.songs.every((s) => isFav(s.id)); saved.favs = on ? saved.favs.filter((x) => !g.songs.some((s) => s.id === x)) : [...new Set([...g.songs.map((s) => s.id), ...saved.favs])]; save(); buttons(); toast(on ? 'Removed from favourites' : 'Added to favourites'); stale.add('home'); void openPage(page, true); },
   'queue-all': () => { const ids = group(page).songs.map((s) => s.id); if (!cur()) playList(ids); else { queue.push(...ids); remember(); buttons(); toast(`${many(ids.length, 'song')} will play later`); } },
@@ -1097,7 +1201,7 @@ async function keepsakes() {
 async function boot() {
   index(); Glass.light = saved.light; tint(saved.tinted || 0);
   seekBar = Motion.slider($('seek'), { value: 0, knob: false, grow: .5, down: () => tickle(6), input: (v) => { scrub = v; clock(); }, up: (v, ok) => { scrub = -1; if (ok && total()) jumpTo(v * total()); else clock(); } });
-  if (shell) { shell.repeat(saved.repeat); shell.online?.(saved.online, saved.mobile); const was = shell.songs(); if (access === 'yes') { if (was) phoneSongs(JSON.parse(was)); else scanning = true; index(); } }
+  if (shell) { netBack(); shell.repeat(saved.repeat); shell.online?.(saved.online, saved.mobile); const was = shell.songs(); if (access === 'yes') { if (was) phoneSongs(JSON.parse(was)); else scanning = true; index(); } }
   if (shell) await Promise.race([keepsakes().catch(() => false), new Promise((r) => setTimeout(r, 500))]);
   fit(); setUp(); myPhoto(); showTab(0); layout(true); buttons();
   const first = decodeURIComponent(location.hash.slice(1));

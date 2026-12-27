@@ -36,7 +36,7 @@ import org.json.JSONObject;
  * Only the names of the song, the artist and the album are sent.
  */
 final class Finder {
-  private static final String AGENT = "VORTX/" + BuildConfig.VERSION_NAME + " ( https://github.com/" + BuildConfig.REPO + " )";
+  static final String AGENT = "VORTX/" + BuildConfig.VERSION_NAME + " ( https://github.com/" + BuildConfig.REPO + " )";
   private static final long AGAIN = 5L * 24 * 3600 * 1000;
   /** A cover inside the file that is at least this big is good enough. */
   private static final int SHARP = 800;
