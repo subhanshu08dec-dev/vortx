@@ -1,0 +1,19 @@
+LOG cores 2 13
+LOG songs copied 13
+LOG media scan Result: Bundle[{}]
+LOG install Success
+LOG WebView versionName=109.0.5414.123
+LOG start TotalTime: 7827
+LOG ready 1 bends true
+LOG not there: [data-act=allow]
+LOG no Allow button
+LOG allowed no answer
+LOG cards on Home no answer song list no answer bytes
+file:///home/runner/work/vortx/vortx/scripts/look.mjs:42
+  const b = await box('#hit'), y = b[1] + b[3] / 2, x = (i) => b[0] + b[2] * (i + .5) / 5;
+                                    ^
+
+TypeError: Cannot read properties of null (reading '1')
+    at file:///home/runner/work/vortx/vortx/scripts/look.mjs:42:37
+
+Node.js v22.24.0
