@@ -17,7 +17,10 @@ const tap = async (q, fx = .5, fy = .5) => { const b = await box(q); if (!b) { l
 const media = () => { const d = sh('adb shell dumpsys media_session'), i = d.indexOf(`package=${APP}`), s = i < 0 ? d : d.slice(i, i + 2500); return (/state=PlaybackState \{state=([^,]+), position=(\d+)/.exec(s) || []).slice(1).join(' at ') + ' | ' + (/description=([^\n]+)/.exec(s) || [])[1]; };
 
 sh('adb shell settings put global hide_error_dialogs 1'); sh('adb logcat -c');
-sh('adb shell mkdir -p /sdcard/Music/Samples'); log(sh('adb push tagged/. /sdcard/Music/Samples/').split('\n').pop());
+// Shared storage comes up a little after the emulator says it is ready.
+sh('adb push tagged /data/local/tmp/');
+for (let i = 0; i < 30; i++) { sh('adb shell "mkdir -p /sdcard/Music/Samples && cp /data/local/tmp/tagged/*.mp3 /sdcard/Music/Samples/"'); if (+sh('adb shell "ls /sdcard/Music/Samples | wc -l"') >= 13) break; await wait(4000); }
+log('songs copied', sh('adb shell "ls /sdcard/Music/Samples | wc -l"')); await wait(3000);
 log('media scan', sh('adb shell content call --uri content://media --method scan_volume --arg external_primary'));
 log('install', sh('adb install -r android/app/build/outputs/apk/debug/app-debug.apk').split('\n').pop());
 log('WebView', sh('adb shell dumpsys package com.google.android.webview | grep -m1 versionName'));
@@ -48,7 +51,7 @@ await tap('[data-act=more]'); await wait(1200); await tap('[data-do=update]'); a
 // Smoothness: scroll and count frames.
 await js('location.hash="#songs"'); await wait(1200);
 await js('window.__f=[];window.__go=1;(function f(t){__f.push(t);if(__go)requestAnimationFrame(f)})(performance.now())'); for (let i = 0; i < 4; i++) { sh('adb shell input swipe 540 1600 540 600 250'); sh('adb shell input swipe 540 700 540 1700 250'); }
-log('frames', await js('(()=>{__go=0;const d=__f.slice(2).map((t,i)=>t-__f[i+1]).filter(x=>x>0).sort((a,b)=>a-b);return d.length+" middle "+d[d.length>>1].toFixed(1)+" ms, slow 5% "+d[Math.floor(d.length*.95)].toFixed(1)+" ms (emulator, no graphics card)"})()'));
+log('frames', await js('(()=>{__go=0;const d=__f.slice(2).map((t,i)=>t-__f[i+1]).filter(x=>x>0).sort((a,b)=>a-b);return !d.length?"none":d.length+" middle "+d[d.length>>1].toFixed(1)+" ms, slow 5% "+d[Math.floor(d.length*.95)].toFixed(1)+" ms (emulator, no graphics card)"})()'));
 // The small, finished APK must start too.
 sh(`adb shell am force-stop ${APP}`); log('release', sh('adb install -r android/app/build/outputs/apk/release/app-release.apk').split('\n').pop()); log(sh(`adb shell am start -W -n ${APP}/.Main`).match(/TotalTime: \d+/)?.[0]); await wait(9000); shot('13-release'); log('alive', sh(`adb shell pidof ${APP}`));
 log(sh(`adb logcat -d | grep -E "VORTX|FATAL|at ${APP}|chromium.*(ERROR|CONSOLE)" | tail -25`) || 'no errors'); process.exit(0);

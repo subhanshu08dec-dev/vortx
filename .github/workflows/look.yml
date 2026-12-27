@@ -8,7 +8,7 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    strategy: { fail-fast: false, matrix: { api: [34, 35] } }
+    strategy: { fail-fast: false, matrix: { api: [33, 35] } }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,6 +36,6 @@ jobs:
           script: node scripts/look.mjs 2>&1 | tee look.txt
       - if: always()
         run: |
-          mkdir -p shots; cp look.txt shots/ 2>/dev/null || true
+          mkdir -p shots; cp look.txt shots/ 2>/dev/null || echo 'The emulator did not start' > shots/look.txt
           git config user.name Claude && git config user.email noreply@anthropic.com
           git checkout -q --orphan look-${{ matrix.api }} && git rm -rqf --cached . && git add -f shots && git commit -qm shots && git push -qf origin look-${{ matrix.api }}
