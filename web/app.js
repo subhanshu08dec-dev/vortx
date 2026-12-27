@@ -1024,6 +1024,17 @@ const reach = (url, hosts) => new Promise((ok, no) => {
   if (!shell?.source) { no(new Sources.Refused('Only in the Android app', 'Sources can be connected in the Android app.')); return; } const n = ++askNo, late = setTimeout(() => { if (asked.delete(n)) no(new Sources.Refused('No answer', 'It took too long. Check your internet and try again.')); }, 25000);
   asked.set(n, (t) => { clearTimeout(late); let a; try { a = JSON.parse(t); } catch { a = { error: 'odd' }; } if (!a.error) { ok(a); return; } no(a.error === 'offline' ? new Sources.Refused('No internet', 'It could not be reached. Check your internet and try again.') : a.error === 'host' ? new Sources.Refused('Sent somewhere else', 'The server passed the request on to a place the source did not name, so VORTX stopped.') : new Sources.Refused('An unexpected answer', 'The answer was not text, or far too big.')); }); shell.source(n, url, hosts.join(' '));
 });
+/* Plays the start of a song without a sound, with the same player that plays all music. Only then is it certain that a source works. */
+const hearing = (url) => new Promise((ok) => { if (!shell?.trial) { ok({ why: 'app' }); return; } const n = ++askNo; asked.set(n, (t) => { try { ok(JSON.parse(t)); } catch { ok({ why: 'odd' }); } }); shell.trial(n, url); setTimeout(() => { if (asked.delete(n)) ok({ why: 'slow' }); }, 26000); });
+async function trialPlay(s, l) {
+  let why = ''; for (const x of l.slice(0, 3)) { const a = await hearing(x.audio); if (a.ok) return { title: x.title, length: a.d > 1 ? time(a.d) : '' }; why = a.why; }
+  throw new Sources.Refused('Its songs do not play', why === 'slow' ? 'Search works, but the sound did not start in time. Try again with better internet.' : `Search works, but none of the first songs could be played, so ${s.name} was not connected.`);
+}
+/* Search and playback, both for real. Nothing counts as connected before. */
+async function trial(s, values, step = () => {}) {
+  const l = await Sources.search(s, s.test, reach, values); if (!l.length) throw new Sources.Refused('The trial search found nothing', `“${s.test}” gave no songs that can be played.`); step(['ok', 'Trial search works', `“${s.test}” found ${many(l.length, 'song')}`], 'Playing one without sound');
+  const p = await trialPlay(s, l); step(['ok', 'Trial playback works', `“${p.title}”${p.length ? ', ' + p.length : ''}`]);
+}
 const saying = (e) => e instanceof Sources.Refused ? e : new Sources.Refused('Something went wrong', 'Try again in a moment.');
 
 function netSong(from, o) {
@@ -1084,12 +1095,12 @@ async function connect(text, chosen) {
     show('Is the link safe?'); const at = Sources.locate(text); done.push(['ok', 'The link is safe', at.from]); show('Looking for the source file'); const r = await Sources.load(chosen || text, reach); if (no !== checkNo) return;
     if (r.files) { if (r.files.length === 1) { void connect(text, r.files[0]); return; } ask(`<h3>Which one?</h3><div class="body">${r.files.map((f, i) => opt(String(i), I.net, esc(f.split('/').pop().replace('.json', '')))).join('')}</div>`, (a) => void connect(text, r.files[+a])); return; }
     done.push(['ok', 'Source file found', `VORTX source file, format ${Sources.FORMAT}`], ['ok', 'Only data, no program code'], ['ok', 'Its servers are named and public', r.source.hosts.join(', ')]); const was = moduleOf(r.source.id); if (was && was.url !== r.url) throw new Sources.Refused('Already installed', `A source with the name “${was.source.id}” is there already. Remove it first if you want this one.`);
-    if (r.source.settings.length) { askValues(r, done, was?.values || {}); return; } show('A trial search'); const n = (await Sources.search(r.source, r.source.test, reach)).length; if (no !== checkNo) return; if (!n) throw new Sources.Refused('The trial search found nothing', `“${r.source.test}” gave no songs that can be played.`); done.push(['ok', `Trial search works`, `“${r.source.test}” found ${many(n, 'song')}`]); permit(r, done, {});
+    if (r.source.settings.length) { askValues(r, done, was?.values || {}); return; } show('A trial search'); await trial(r.source, {}, (x, next) => { done.push(x); if (next) show(next); }); if (no === checkNo) permit(r, done, {});
   } catch (e) { fail(e); }
 }
 const askValues = (r, done, had) => ask(`<h3>Set up ${esc(r.source.name)}</h3><div class="body">${ticks(done)}${r.source.settings.map((x) => `<div class="lab">${esc(x.label)}</div>${x.help ? `<div class="setnote lead">${esc(x.help)}</div>` : ''}${x.link ? opt('go:' + x.key, I.net, 'Get it here') : ''}<div class="field"><input data-value="${esc(x.key)}" value="${esc(had[x.key] || '')}" aria-label="${esc(x.label)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div><div class="pair foot2"><button class="pill" data-do="no">Cancel</button><button class="pill fill" data-do="ok">Check it</button></div>`, async (a) => {
   if (a.startsWith('go:')) { shell?.link?.(r.source.settings.find((x) => x.key === a.slice(3)).link); return; } if (a !== 'ok') { sourceSheet(); return; } const v = {}; for (const i of $('sheet').querySelectorAll('[data-value]')) v[i.dataset.value] = i.value.trim(); if (Object.values(v).some((x) => !x)) { toast('Fill in every field'); return; }
-  toast('Trying it', true); try { const n = (await Sources.search(r.source, r.source.test, reach, v)).length; if (!n) throw new Sources.Refused('The trial search found nothing', 'Check what you typed.'); toast('It works'); permit(r, [...done, ['ok', 'Trial search works', many(n, 'song')]], v); } catch (e) { toast(saying(e).message); }
+  toast('Trying it', true); try { const more = [...done]; await trial(r.source, v, (x) => more.push(x)); toast('It works'); permit(r, more, v); } catch (e) { toast(saying(e).message); }
 });
 function permit(r, done, values, more) {
   const s = r.source; ask(`<h3>${more ? `${esc(s.name)} wants more` : `Connect ${esc(s.name)}?`}</h3><div class="body"><div class="setnote lead">${esc(s.about)}</div>${ticks(done)}<div class="lab">It may</div>${ticks([['dot', 'Get the words you search for', s.hosts.join(', ')], ['dot', 'Play sound and show covers', 'Also from the servers its answers point to']])}<div class="lab">It may not</div>${ticks([['no', 'See your songs, files or playlists'], ['no', 'Run anything on your phone']])}
@@ -1101,7 +1112,7 @@ function permit(r, done, values, more) {
 async function renew(m) {
   toast('Looking for a newer version', true); try {
     const r = await Sources.load(m.url, reach); if (!r.source || r.source.id !== m.id) throw new Sources.Refused('Another source', 'The link now leads to a different source.'); if (!Sources.newer(r.source.version, m.source.version)) { toast(`${m.source.name} is up to date`); return; }
-    const n = m.source.settings.length === r.source.settings.length ? (await Sources.search(r.source, r.source.test, reach, m.values)).length : 1; if (!n) throw new Sources.Refused('It does not work', 'The newer version found nothing, so the old one stays.');
+    if (m.source.settings.length === r.source.settings.length) try { await trial(r.source, m.values); } catch (e) { toast('The newer version does not work: ' + saying(e).message + ' The old one stays.'); return; }
     const extra = Sources.wantsMore(r.source, m.source); if (extra.length) { toast('It needs your permission'); if (r.source.settings.length > m.source.settings.length) askValues(r, [['dot', 'New in this version', extra.join(', ')]], m.values); else permit(r, [['dot', 'New servers', extra.join(', ')]], m.values, true); return; } m.source = r.source; m.at = Date.now(); afterSources(); saveNow(); sourceSheet(); toast(`Updated to ${r.source.version}`);
   } catch (e) { toast(saying(e).message); }
 }

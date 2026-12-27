@@ -2,6 +2,9 @@
 
 The app shows the points of the newest version when it offers an update.
 
+## 1.6.1
+- A source counts as connected only after a real search and a real, silent playback of one of its songs. The same goes for updates of a source
+
 ## 1.6.0
 - External Media Sources in Settings: paste a link, VORTX checks it, and you search and play its songs online
 - Search has a new side: Online. Online songs carry the name of their source and play in the same player, queue and playlists

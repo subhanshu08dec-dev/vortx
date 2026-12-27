@@ -297,6 +297,8 @@ public class Main extends Activity {
     @JavascriptInterface public void source(int no, String address, String servers) {
       asking.execute(() -> { String a = Online.ask(address, java.util.Arrays.asList(servers.split(" "))); runOnUiThread(() -> js("window.__got&&window.__got(" + no + ",true," + JSONObject.quote(a).replace("\u2028", " ").replace("\u2029", " ") + ")")); });
     }
+    /** Plays the start of a song without a sound, to see whether a source works. See Trial. */
+    @JavascriptInterface public void trial(int no, String address) { runOnUiThread(() -> Trial.play(getApplicationContext(), address, (a) -> js("window.__got&&window.__got(" + no + ",true," + JSONObject.quote(a) + ")"))); }
     /** Songs from those sources that the player or a cover may ask for later. */
     @JavascriptInterface public void know(String list) { Online.know(list); }
     /** Opens a website in the person's browser. */
