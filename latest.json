@@ -1,12 +1,10 @@
 {
-  "code": 10600,
-  "version": "1.6.0",
+  "code": 10601,
+  "version": "1.6.1",
   "notes": [
-    "External Media Sources in Settings: paste a link, VORTX checks it and connects",
-    "Search has a new side: Online",
-    "Online songs play in the same player, queue and playlists",
-    "Audius is there to try with one tap"
+    "A source is connected only after a real search and a silent test playback",
+    "External Media Sources in Settings, and Online in Search"
   ],
-  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10600.apk",
-  "sha256": "0d13257612a6d3a5c164e11d1bbb850918cc466043e27786cdf6854010e6a9f8"
+  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10601.apk",
+  "sha256": "ae2a78eed7b60fdaf986a629ff09cd90432e4f17283e92ab3195b59565ac7b30"
 }
