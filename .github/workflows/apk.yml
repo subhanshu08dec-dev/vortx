@@ -9,11 +9,11 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env: { VERSION_CODE: '${{ github.run_number }}' }
     steps:
       - uses: actions/checkout@v5
       - run: for f in web/*.js; do node --check "$f"; done
-      - run: echo "VERSION_NAME=$(cat VERSION)" >> "$GITHUB_ENV"
+      - run: echo "VERSION_NAME=$(cat VERSION)" >> "$GITHUB_ENV"; echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - run: sh scripts/fonts.sh
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4

@@ -3,6 +3,7 @@ package app.vortx;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -10,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.media.MediaRouter2;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +26,8 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -34,8 +38,11 @@ import android.widget.FrameLayout;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 import com.google.common.util.concurrent.ListenableFuture;
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import org.json.JSONObject;
@@ -105,6 +112,7 @@ public class Main extends Activity {
     ready = false;
     web.addJavascriptInterface(new Shell(), "Shell");
     web.setWebViewClient(new Client());
+    web.setWebChromeClient(new Chrome());
     root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     web.loadUrl(HOME);
   }
@@ -179,14 +187,62 @@ public class Main extends Activity {
       if (!HOST.equals(u.getHost())) return null;
       String p = u.getPath() == null || "/".equals(u.getPath()) ? "/index.html" : u.getPath();
       try {
-        if (p.startsWith("/art/")) return new WebResourceResponse("image/jpeg", null, 200, "OK", keep, new FileInputStream(Art.file(getApplicationContext(), "m-" + p.substring(5).replaceAll("[^0-9]", ""), "big".equals(u.getQuery()))));
+        if (p.startsWith("/art/")) return new WebResourceResponse("image/jpeg", null, 200, "OK", keep, new FileInputStream(Art.file(getApplicationContext(), "m-" + p.substring(5).replaceAll("[^0-9]", ""), u.getQuery() != null && u.getQuery().startsWith("big"))));
+        if (p.startsWith("/head/")) return new WebResourceResponse("application/octet-stream", null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(tag("m-" + p.substring(6).replaceAll("[^0-9]", ""))));
         return new WebResourceResponse(type(p), type(p).startsWith("text/") ? "utf-8" : null, getAssets().open("www" + p));
       } catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), null); }
     }
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { root.removeView(web); web.destroy(); open(); } return true; }
   }
-  private static String type(String p) { return p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".woff") ? "font/woff" : p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") ? "image/jpeg" : "text/plain"; }
+  /** The first part of a song's file, where its lyrics are. Empty when the file says nothing about itself. */
+  private byte[] tag(String id) throws IOException {
+    Library.Song s = Library.songs.get(id);
+    if (s == null) return new byte[0];
+    try (InputStream in = getContentResolver().openInputStream(s.uri())) {
+      byte[] h = new byte[10];
+      if (in == null || read(in, h, 0) < 10 || h[0] != 'I' || h[1] != 'D' || h[2] != '3') return new byte[0];
+      int n = 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | h[9] & 127);
+      if (n > 16_000_000) return new byte[0];
+      byte[] all = Arrays.copyOf(h, n);
+      read(in, all, 10);
+      return all;
+    } catch (RuntimeException e) { return new byte[0]; }
+  }
+  private static int read(InputStream in, byte[] into, int at) throws IOException { while (at < into.length) { int n = in.read(into, at, into.length - at); if (n < 0) break; at += n; } return at; }
+
+  /* ---- Choosing a photo for a playlist ---- */
+  private ValueCallback<Uri[]> photo;
+  private class Chrome extends WebChromeClient {
+    @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams how) {
+      if (photo != null) photo.onReceiveValue(null);
+      photo = done;
+      Intent in = Build.VERSION.SDK_INT >= 33 ? new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*") : new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+      try { startActivityForResult(in, 7); } catch (ActivityNotFoundException e) { photo = null; done.onReceiveValue(null); }
+      return true;
+    }
+  }
+  @Override protected void onActivityResult(int code, int result, Intent data) {
+    super.onActivityResult(code, result, data);
+    if (code != 7 || photo == null) return;
+    Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+    photo.onReceiveValue(u == null ? null : new Uri[] { u });
+    photo = null;
+  }
+
+  /** Android's own panel to choose between the phone, headphones and speakers. */
+  private void output() {
+    if (Build.VERSION.SDK_INT >= 34) try { if (MediaRouter2.getInstance(this).showSystemOutputSwitcher()) return; } catch (RuntimeException e) { Log.w("VORTX", "output", e); }
+    if (Build.VERSION.SDK_INT >= 31) {
+      Intent in = new Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage("com.android.systemui").putExtra("package_name", getPackageName());
+      if (!getPackageManager().queryBroadcastReceivers(in, 0).isEmpty()) try { sendBroadcast(in); return; } catch (RuntimeException e) { Log.w("VORTX", "output", e); }
+    }
+    for (Intent in : new Intent[] { new Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", getPackageName()), new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), new Intent(Settings.ACTION_SOUND_SETTINGS) })
+      try { startActivity(in); return; } catch (ActivityNotFoundException | SecurityException e) { /* the next one */ }
+  }
+  static void cover(String key, String what, boolean asked) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__cover&&window.__cover(" + JSONObject.quote(key) + "," + JSONObject.quote(what) + "," + asked + ")")); }
+
+  private static String type(String p) { return p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".woff2") ? "font/woff2" : p.endsWith(".woff") ? "font/woff" : p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") ? "image/jpeg" : "text/plain"; }
 
   /** window.Shell in the pages. Only pages that come with the app are ever loaded, so no website can reach it. */
   class Shell {
@@ -210,6 +266,10 @@ public class Main extends Activity {
     @JavascriptInterface public void state() { Player.run(Player::tell); }
     @JavascriptInterface public String heard() { return Player.heard(); }
     @JavascriptInterface public void tick() { Vibrator v = getSystemService(Vibrator.class); if (v != null && v.hasVibrator()) v.vibrate(Build.VERSION.SDK_INT >= 29 ? VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK) : VibrationEffect.createOneShot(8, 60)); }
+    @JavascriptInterface public void output() { runOnUiThread(Main.this::output); }
+    @JavascriptInterface public void online(boolean on) { Finder.on = on; }
+    @JavascriptInterface public void covers(String list) { Finder.all(getApplicationContext(), list); }
+    @JavascriptInterface public void cover(String song, boolean asked) { Finder.one(getApplicationContext(), song, asked); }
     @JavascriptInterface public void update(String address) { runOnUiThread(() -> Updates.start(Main.this, address)); }
   }
 }

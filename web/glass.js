@@ -65,6 +65,10 @@ const Glass = (() => {
   const light = { on: false };
   const pills = new Set(), lenses = new Set();
 
+  /* Lenses of the same shape share their maps. */
+  const cut = new Map();
+  const shared = (w, h, look, i) => { const key = [w, h, look.depth, look.power, look.split, i].join(); if (!cut.has(key)) cut.set(key, draw(w, h, 0, w, look.depth, look.power, (x, y) => 1 + (1 - i) * look.split * (.3 + 1.5 * Math.abs(x * y)))); return cut.get(key); };
+
   /* A pill of glass that may change size at any time: call size(w, h) as often as you like. */
   class Pill {
     constructor(el, h, look = {}) {
@@ -113,11 +117,11 @@ const Glass = (() => {
       lenses.add(this);
       if (canBend) {
         const depth = look.depth || 13, power = look.power || 17, split = look.split ?? .2;
-        const f = make('filter', { id: this.id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' }, defs);
+        const f = this.f = make('filter', { id: this.id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' }, defs);
         make('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: .4, result: 'soft' }, f);
         const only = { R: '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', G: '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', B: '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0' };
         this.moves = ['R', 'G', 'B'].map((ch, i) => {
-          const m = draw(w, h, 0, w, depth, power, (x, y) => 1 + (1 - i) * split * (.3 + 1.5 * Math.abs(x * y)));
+          const m = shared(w, h, { depth, power, split }, i);
           make('feImage', { href: m.href, preserveAspectRatio: 'none', x: 0, y: 0, width: w, height: h, result: 'm' + ch }, f);
           const n = make('feDisplacementMap', { in: 'soft', in2: 'm' + ch, scale: m.scale, xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' + ch }, f);
           make('feColorMatrix', { in: 'd' + ch, values: only[ch], result: 'c' + ch }, f);
@@ -129,6 +133,7 @@ const Glass = (() => {
         make('feGaussianBlur', { in: 'rgb', stdDeviation: .3 }, f);
       }
     }
+    drop() { lenses.delete(this); this.f?.remove(); }
     /* 0 = gone and free of cost, 1 = full bend. */
     lift(up) {
       up = Math.round(clamp(up, 0, 1.1) * 50) / 50;

@@ -37,8 +37,19 @@ const Tags = (() => {
       const key = { TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TALB: 'album', TAL: 'album', TPE2: 'albumArtist', TP2: 'albumArtist', TRCK: 'track', TRK: 'track', TPOS: 'disc', TPA: 'disc', TYER: 'year', TYE: 'year', TDRC: 'year', TCON: 'genre', TCO: 'genre' }[id];
       if (key) out[key] ||= text(d);
       else if (id === 'APIC' || id === 'PIC') { const p = picture(d, id === 'PIC'); if (p.data.length > 64 && (!out.pic || p.kind === 3)) out.pic = p; }
+      else if (id === 'USLT' || id === 'ULT') out.words ||= decode(lines(d.subarray(4), d[0]), d[0]).replace(/\r\n?/g, '\n').replace(/\0+$/, '').trim();
+      else if (id === 'SYLT' || id === 'SLT') out.timed ||= sung(d);
       i += H + n;
     }
+  }
+  /* Lyrics start with a short description. This gives what comes after it. */
+  const lines = (b, enc) => b.subarray(end(b, 0, enc === 1 || enc === 2) + (enc === 1 || enc === 2 ? 2 : 1));
+  /* Lyrics where every line has its time, in milliseconds. */
+  function sung(b) {
+    const enc = b[0], wide = enc === 1 || enc === 2, out = []; if (b[4] !== 2) return null;
+    let i = 6; i = end(b, i, wide) + (wide ? 2 : 1);
+    while (i + 5 < b.length) { const e = end(b, i, wide), t = decode(b.subarray(i, e), enc).trim(); i = e + (wide ? 2 : 1); if (i + 4 > b.length) break; out.push({ t: plain(b, i) / 1000, text: t }); i += 4; }
+    return out.length > 1 ? out : null;
   }
   const RATE = { 1: { 3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384], 1: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448] }, 2: { 3: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] } };
   RATE[2][2] = RATE[2][3]; RATE[2][1] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256];
@@ -86,5 +97,7 @@ const Tags = (() => {
     out.year = (/\d{4}/.exec(out.year || '') || [''])[0]; out.track = parseInt(out.track, 10) || 0; out.disc = parseInt(out.disc, 10) || 1;
     return out;
   }
-  return { read };
+  /* Only the lyrics, from the first bytes of a file. */
+  const words = (b) => { const out = {}; if (b[0] === 73 && b[1] === 68 && b[2] === 51) try { id3(b, out); } catch { /* none */ } return out.timed || out.words ? { timed: out.timed, words: out.words } : null; };
+  return { read, words };
 })();

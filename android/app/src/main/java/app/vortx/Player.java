@@ -136,6 +136,15 @@ public class Player extends MediaSessionService {
     exo.addMediaItems(items(ids, at + 1, ids.length));
     if (at > 0) exo.addMediaItems(0, items(ids, 0, at));
   }
+  /** A song that plays got a new cover: the lock screen shows it at once. The sound goes on. */
+  static void fresh(String ids) {
+    ui.post(() -> {
+      MediaItem m = now == null ? null : now.exo.getCurrentMediaItem();
+      if (m == null || !ids.contains('"' + m.mediaId + '"')) return;
+      Uri art = Uri.parse("cover://" + m.mediaId + "?" + System.currentTimeMillis());
+      now.exo.replaceMediaItem(now.exo.getCurrentMediaItemIndex(), m.buildUpon().setMediaMetadata(m.mediaMetadata.buildUpon().setArtworkUri(art).build()).build());
+    });
+  }
   void play() {
     if (exo.getPlaybackState() == androidx.media3.common.Player.STATE_ENDED) exo.seekTo(0, 0);
     if (exo.getPlaybackState() == androidx.media3.common.Player.STATE_IDLE) exo.prepare();
