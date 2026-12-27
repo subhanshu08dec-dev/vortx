@@ -32,7 +32,7 @@ function freshen() {
 
 /* ---------- What the app remembers ---------- */
 const KEY = 'lilt.v1';
-const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .15, recent: [], real: false, mobile: true, songwords: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .15, recent: [], real: false, mobile: true, songwords: true, pulse: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 /* Kept in a quiet moment, several changes at once. When the app goes away, at once. */
 let saveJob = 0; const saveNow = () => { clearTimeout(saveJob); saveJob = 0; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
 const save = () => { if (!saveJob) saveJob = setTimeout(function go() { if (document.documentElement.dataset.ready && !document.hidden && busy()) { saveJob = setTimeout(go, 400); return; } saveNow(); }, 350); };
@@ -312,7 +312,7 @@ function fly(p) {
   } else p.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
   [...p.children].slice(2).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 40 + Math.min(i, 4) * 40, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' }));
 }
-const crown = () => { $('c-back').classList.toggle('off', !page); $('c-more').classList.toggle('off', !page || !!SUBS[page]); $('top').classList.toggle('off', !!page); $('top-t').textContent = TABS[tab][1]; crownPane(!!page); };
+const crown = () => { $('c-back').classList.toggle('off', !page); $('c-more').classList.toggle('off', !page || !!SUBS[page]); $('top').classList.toggle('off', !!page); $('top-t').textContent = TABS[tab][1]; };
 function myPhoto() { const k = 'look:me'; $('me').innerHTML = art.has(k) ? `<img alt="" src="${esc(pic(k))}">` : I.me; }
 function go(name, keep) {
   const t = TABS.findIndex((x) => x[0] === name);
@@ -333,7 +333,7 @@ addEventListener('hashchange', () => { const n = decodeURIComponent(location.has
    is a drop of clear glass of 86, bigger than the bar. */
 const H = 68, h = 46, HM = 54, GAP = 8, LR = 88, REST = 60, FULL = 86, PAD = 4, BIG = 1.12;
 const G = { tabs: new Glass.Pill($('tabs'), H), side: new Glass.Pill($('side'), h), mini: new Glass.Pill($('mini'), HM) };
-const C = ['c-back', 'c-more'].map((id) => { const p = new Glass.Pill($(id), 42); p.size(42, 42); return p; }), pane = new Glass.Sheet($('pane')), cpane = new Glass.Sheet($('cpane'));
+const pane = new Glass.Sheet($('pane'));
 const lensGlass = new Glass.Lens($('lens'), LR, LR, { depth: 12, power: 23, split: .28 });
 let W = 0, X = 0;
 const tw = spring(0, 380, 34), th = spring(H, 420, 36), ink = spring(1, 380, 34, .004), sx = spring(0, 380, 33), sw = spring(h, 360, 33), sa = spring(0, 520, 42, .004), mx = spring(0, 400, 33), my = spring(H + GAP, 360, 32), mw = spring(0, 400, 33), ma = spring(1, 380, 34, .004), mh = spring(HM, 380, 33);
@@ -377,8 +377,6 @@ function gather() {
     if (pane.show(W, all2, l)) { paned = true; for (const k in G) G[k].rest(true); }
   }, 90);
 }
-/* The two round buttons of a page share one as well. */
-function crownPane(on) { const ok = on && cpane.show(vw, 42, [[14, 0, 42, 42], ...($('c-more').classList.contains('off') ? [] : [[vw - 56, 0, 42, 42]])]); if (!on) cpane.hide(); for (const p of C) p.rest(!!ok || !on); }
 function drawDock() {
   const away = clamp(sheet.v, 0, 1), u = clamp(up.v, 0, 1.15), t = clamp(u, 0, 1), down = away * 150, i = clamp(ink.v, 0, 1);
   gather();
@@ -525,27 +523,27 @@ window.__sound = (m) => {
   if (m.slept) { sleepAt = 0; sleepEnd = false; buttons(); }
   if (m.bad) toast('One file could not be played');
   for (const id of JSON.parse(shell.heard())) saved.plays[id] = (saved.plays[id] || 0) + 1;
-  clock();
+  clock(); resync();
 };
 function remember(t, loading) { if (shell && sent && !loading && queue.join('\n') !== sent) { sent = queue.join('\n'); shell.queue(sent, pos); } const s = cur(); if (s) { saved.last = { id: s.id, t: t ?? sound.currentTime, queue: queue.slice(0, 3000), pos: Math.min(pos, 2999) }; save(); } }
 let faceJob = 0;
 async function face(s) {
   const job = ++faceJob; $('m-title').textContent = $('p-title').textContent = $('s-title').textContent = s.title; $('m-artist').textContent = $('p-artist').textContent = $('s-artist').textContent = s.artist;
   $('m-art').src = $('s-img').src = pic(s.ak); $('p-kind').innerHTML = kind(s, true);
-  $('p-img').src = pic(s.ak, 1); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) { void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {}); }
+  $('p-img').src = pic(s.ak, 1); feel(); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) { void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {}); }
   if (!shell && 'mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || '', artwork: [{ src: new URL(pic(s.ak, 1), location.href).href, sizes: '512x512' }] });
   const c = await colours(s.ak); if (job !== faceJob) return;
   /* Only the player takes the colours of the song. Set on the whole page they made the phone work out every element again. */
   const r = $('player').style; r.setProperty('--ink', c.ink); r.setProperty('--pl', c.deep);
-  setTimeout(() => { if (job === faceJob) void wear(s.ak); }, sheet.v > .1 ? 0 : 260); freshen();
+  $('p-halo').style.setProperty('--halo', c.tint); setTimeout(() => { if (job === faceJob) void wear(s.ak); }, sheet.v > .1 ? 0 : 260); freshen();
 }
 /* Puts the poster of a song on the player. The old one stays underneath until the new one is there. */
 let coat = '', coatDone = 0;
 async function wear(k) {
   if (!vw) return; const c = await colours(k), key = [pic(k, 1), vw, vh, wide].join(); if (key === coat) return; coat = key;
-  const [a, b] = $('player').querySelectorAll('canvas.poster'), o = { w: vw, h: vh, top: artY, tall: artH, deep: c.deep, lum: c.lum, melt: Poster.PLAYER, shade: .10, still: () => coat === key };
+  const [a, b] = $('p-cov').children, o = { lit: a.lastElementChild, w: vw, h: vh, top: artY, tall: artH, deep: c.deep, lum: c.lum, melt: Poster.PLAYER, shade: .10, still: () => coat === key };
   clearTimeout(coatDone); a.classList.remove('on'); a.style.transition = 'none'; b.after(a); /* the free one goes on top */
-  if (!await (wide ? Poster.wash : Poster.draw)(a, pic(k, 1), o).catch(() => false)) { if (coat === key) coat = ''; return; }
+  if (!await (wide ? Poster.wash : Poster.draw)(a.firstElementChild, pic(k, 1), o).catch(() => false)) { if (coat === key) coat = ''; return; }
   void a.offsetWidth; a.style.transition = ''; a.classList.add('on'); coatDone = setTimeout(() => b.classList.remove('on'), 720);
 }
 function buttons() {
@@ -569,9 +567,9 @@ function clock() {
   const a = time(t), b = '−' + time(Math.max(0, Math.floor(d + .001) - Math.floor(t + .001))); if (said === a + b) return; said = a + b;
   $('p-now').textContent = a; $('p-left').textContent = b; $('seek').setAttribute('aria-valuenow', Math.round(f * 100)); $('seek').setAttribute('aria-valuetext', `${a} of ${time(d)}`);
 }
-const jumpTo = (t) => { sound.currentTime = t; remember(t); clock(); };
+const jumpTo = (t) => { sound.currentTime = t; remember(t); clock(); if (shell) resync(); };
 /* While the big player is open the line moves on every frame, not four times a second. */
-let beating = 0; function beat() { if (!beating && !sound.paused && sheet.v > .5) { const f = () => { clock(); follow(); beating = !sound.paused && sheet.v > .5 && !document.hidden ? requestAnimationFrame(f) : 0; }; beating = requestAnimationFrame(f); } }
+let beating = 0; function beat() { if (!beating && !sound.paused && sheet.v > .5) { const f = () => { if (!pulling && sheet.still) { clock(); follow(); } beating = !sound.paused && sheet.v > .5 && !document.hidden ? requestAnimationFrame(f) : 0; }; beating = requestAnimationFrame(f); } }
 $('seek').addEventListener('keydown', (e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { jumpTo(clamp(sound.currentTime + d, 0, total())); e.preventDefault(); } });
 
 /* ---------- Lyrics: from the song's own file, typed in by the person, or found online by song name ---------- */
@@ -704,7 +702,7 @@ function drawPlayer() {
   if (vis !== shown) { shown = vis; el.style.visibility = vis ? 'visible' : 'hidden'; el.setAttribute('aria-hidden', !vis); if (vis) clock(); else { words(false); hold(250); freshen(); } }
   /* Fully open, the card hides everything. What lies below keeps its pictures, so nothing has to be drawn when the pull begins. */
   const all1 = p > .998 && sheet.to === 1; if (all1 !== full) { full = all1; $('dock').style.opacity = $('crown').style.opacity = $('top').style.opacity = full ? '0' : ''; }
-  if (!vis) return; if (p > .5) beat();
+  tend(); if (!vis) return; if (p > .5) beat();
   const q = Math.min(1, p), l = X + mx.v, t = vh - inset - my.v - mh.v, r = vw - l - mw.v, b = vh - t - mh.v, sl = l * (1 - q), st = t * (1 - q), size = 1 - (l + r) * (1 - q) / vw, high = (vh - st - Math.max(0, b * (1 - q))) / size;
   /* One card: place and size as a whole, its lower end, its corners. */
   if (q > .9995) { if (put(card1, '_open', true)) { const c = card1.style; c.transform = 'none'; c.height = vh + 'px'; c.borderRadius = '0'; } }
@@ -715,6 +713,51 @@ function drawPlayer() {
   show(art1, seen); if (seen > .01) { at(art1, ax, ay, ` scale(${s.toFixed(4)})`); const rr = (mix(9 / size, wide ? 22 : 0, k) / s).toFixed(1); if (put(art1, '_r', rr)) art1.style.borderRadius = rr + 'px'; }
   const u = smooth(.45, .95, q); show(grab1, u); show(ui1, u); at(ui1, 0, q > .999 ? 0 : (1 - q) * 70);
 }
+/* ---------- The cover lives with the song ---------- */
+/* While the big player is open and plays, the cover breathes: its light rises softly with every beat, it grows by one hundredth
+   and drifts a few points, never more. The next nine seconds are worked out at once and handed to the graphics chip, which
+   plays them by itself at the full rate of the screen. */
+const alive = { id: '', b: null, on: false, t0: 0, w0: 0, job: 0, wait: 0, moves: [] }, LIFE = 9, felt = new Map();
+const cover1 = $('p-cov'), halo1 = $('p-halo'), wash1 = $('p-wash'), lights = [...cover1.querySelectorAll('.light')];
+const mayGlow = () => saved.pulse && !calm.matches && !sound.paused && !document.hidden && !pulling && sheet.to === 1 && sheet.v > .97 && !!alive.b?.t.length && alive.id === cur()?.id;
+/* Everything that moves at one moment. t: place in the song, w: seconds on the clock, g: 0 still, 1 fully alive. */
+function pose(t, w, g) {
+  const [beat, full] = Pulse.at(alive.b, t), s = (every, off = 0) => Math.sin(w / every * 2 * Math.PI + off), v = beat * (.6 + .4 * full), x = g * vw * .005 * s(23), y = g * vw * .006 * s(31, 1), z = 1 + g * (.018 + .006 * s(27, 2) + .010 * v);
+  return [`translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${z.toFixed(4)})`, (g * (.07 * full + .42 * v)).toFixed(3), (g * (.06 * full + .17 * v)).toFixed(3), `translate(${(g * vw * .05 * s(19)).toFixed(1)}px,${(g * vw * .06 * s(26, 1)).toFixed(1)}px) rotate(${(g * 4 * s(37)).toFixed(2)}deg) scale(${(1 + g * (.03 * s(29) + .022 * v)).toFixed(4)})`];
+}
+function glow(start) {
+  clearTimeout(alive.job); const n = LIFE * 25, t0 = alive.t0 = sound.currentTime, w0 = performance.now(), wall = w0 / 1000, a = [], b = [], c = [], d = []; alive.w0 = w0;
+  for (let i = 0; i <= n; i++) { const s = i / 25, p = pose(t0 + s, wall + s, start ? smooth(0, 1.4, s) : 1); a.push(p[0]); b.push(p[1]); c.push(p[2]); d.push(p[3]); }
+  const old = alive.moves, o = { duration: LIFE * 1000, fill: 'forwards' };
+  const go = (el, k, v) => [el.animate({ [k]: v }, o), el, k]; alive.moves = [go(cover1, 'transform', a), ...lights.map((l) => go(l, 'opacity', b)), go(halo1, 'opacity', c), go(wash1, 'transform', d)]; if (wide) alive.moves.push(go($('p-img'), 'transform', a));
+  for (const m of old) m[0].cancel(); alive.job = setTimeout(() => { if (mayGlow()) glow(); }, (LIFE - .5) * 1000);
+  /* The phone's player says exactly where it is. Off by more than a blink: start again from there. */
+  if (shell) { shell.state(); if (start) setTimeout(() => { if (alive.on) shell.state(); }, 1500); }
+}
+/* Back to rest, quickly under a finger, slowly when the music stops. */
+function rest(ms) {
+  clearTimeout(alive.job); const old = alive.moves; alive.moves = []; alive.wait = performance.now() + ms; if (!old.length) return;
+  const was = old.map(([, el, k]) => getComputedStyle(el)[k]); old.forEach(([m, el, k], i) => { el.animate({ [k]: [was[i], k === 'transform' ? 'none' : '0'] }, { duration: ms, easing: 'cubic-bezier(.35,0,.25,1)' }); m.cancel(); });
+}
+function tend() {
+  const ok = mayGlow(); if (ok === alive.on) return; alive.on = ok; clearTimeout(alive.later);
+  if (!ok) rest(sound.paused ? 800 : 220); else alive.later = setTimeout(() => { if (alive.on) glow(true); }, Math.max(60, alive.wait - performance.now()));
+}
+/* The song jumped, or the phone's player corrected the time. */
+function resync() { if (!alive.on || !alive.moves.length) return; const off = Math.abs(sound.currentTime - alive.t0 - (performance.now() - alive.w0) / 1000); if (off > .35) { rest(180); alive.on = false; tend(); } else if (off > .035) glow(); }
+/* The beat of a song is counted once. The app does it from the file, a little ahead for the next song too. */
+function feel() {
+  const s = cur(); if (!s || !saved.pulse) return; if (alive.id !== s.id) { alive.id = s.id; alive.b = felt.get(s.id) || null; tend(); } if (alive.b || document.hidden || sound.paused) return; const id = s.id;
+  clearTimeout(alive.ask); alive.ask = setTimeout(async () => {
+    if (alive.id !== id || alive.b || sound.paused) return; if (shell) { shell.pulse?.(id, songs.has(queue[pos + 1]) ? queue[pos + 1] : ''); return; }
+    try { const d = await (await fetch(sound.src)).arrayBuffer(); if (d.byteLength > 4e7) return; const w = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(d), x = new Float32Array(w.getChannelData(0)); if (w.numberOfChannels > 1) { const y = w.getChannelData(1); for (let i = 0; i < x.length; i++) x[i] = (x[i] + y[i]) / 2; } felt1(id, await Pulse.fromSound(x, w.sampleRate)); } catch { /* it stays still */ }
+  }, 700);
+}
+function felt1(id, b) { if (!b) return; if (felt.size > 30) felt.delete(felt.keys().next().value); felt.set(id, b); if (alive.id === id) { alive.b = b; tend(); } }
+window.__pulse = async (id, d) => { if (d) felt1(id, await Pulse.fromMeter(Uint8Array.from(atob(d), (c) => c.charCodeAt(0)))); };
+for (const e of ['play', 'pause']) sound.addEventListener(e, () => { feel(); tend(); });
+sound.addEventListener('seeked', resync); document.addEventListener('visibilitychange', () => { if (!document.hidden) feel(); tend(); });
+
 { /* Pull up from the mini player, pull down on the big one. Both can be turned around halfway. */
   let id = -1, y0 = 0, x0 = 0, from = 0, on = false, key = null, trackY = 0, trackT = 0, vel = 0, open = false;
   const down = (o) => (e) => { if (id >= 0 || e.button || e.target.closest('#seek,#p-words')) return; id = e.pointerId; key = e.target.closest('button'); /* a pull may begin on a button or on the handle too */ open = o; y0 = trackY = e.clientY; x0 = e.clientX; trackT = e.timeStamp; from = sheet.v; on = false; vel = 0; };
@@ -835,7 +878,7 @@ function settings() {
   ask(`<h3>Settings</h3><div class="body">${profile()}${shell ? `<div class="set">${updateRow()}</div>` : ''}
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
     <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) + link('lack', I.explore, 'Pick missing covers', '', `<span id="cm">${lackNews()}</span>`) : ''}</div>
-    <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
+    <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light moves softly with the beat')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
     <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
     <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search.' : ''}</div></div>`, (a) => {
@@ -849,7 +892,7 @@ function settings() {
     if (a === 'wipe') ask(`<h3>Remove all ${own} songs from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 files stay on your phone. Playlists lose these songs.</div>${opt('yes', I.bin, 'Remove all')}${opt('no', I.back, 'Keep them')}</div>`, (x) => { shut(); if (x === 'yes') void remove([...songs.values()].filter((s) => !s.sample).map((s) => s.id)); });
   });
   $('sheet').dataset.is = 'settings'; countLacking();
-  const done = { light: (v) => { Glass.light = v; paned = false; for (const k in G) G[k].rest(false); pane.hide(); mistNow(); crownPane(!!page); wake(); }, fps: meter, samples: refresh, online: netRules, mobile: netRules, real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
+  const done = { pulse: () => { feel(); tend(); }, light: (v) => { Glass.light = v; paned = false; for (const k in G) G[k].rest(false); pane.hide(); mistNow(); wake(); }, fps: meter, samples: refresh, online: netRules, mobile: netRules, real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
   for (const t of $('sheet').querySelectorAll('.tg')) { const k = t.dataset.key; Motion.toggle(t, !!saved[k], (v) => { saved[k] = v; save(); tickle(8); done[k]?.(v); }); t.parentNode.addEventListener('click', (e) => { if (!t.contains(e.target)) live.get(t).flip(); }); t.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); live.get(t).flip(); } }); }
   Motion.slider($('tinted'), { value: saved.tinted, input: (v) => tint(v), up: (v) => { saved.tinted = +v.toFixed(3); save(); } });
 }
@@ -1034,7 +1077,7 @@ function fit() {
   /* On its side: cover on the left, controls on the right. */
   if (wide) { artW = artH = Math.round(Math.min(vh - 90, vw * .44)); artX = Math.round(vw * .05); artY = Math.round((vh - artH) / 2); }
   $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = wide ? artX + artW + 16 + 'px' : ''; $('p-small').style.left = wide ? artX + artW + 40 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
-  mistNow(); pane.key = cpane.key = ''; if (page) crownPane(true); if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); }
+  mistNow(); pane.key = ''; if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); }
   const a = $('p-art').style; a.width = a.height = artH + 'px'; $('p-in').style.width = vw + 'px'; $('p-in').style.height = vh + 'px'; card1._open = false; layout(true);
   if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { TABS.forEach((t) => stale.add(t[0])); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); if (timed) { measure2(); set3(true); } }
 }

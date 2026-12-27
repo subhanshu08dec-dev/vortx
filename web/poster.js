@@ -40,6 +40,14 @@ const Poster = (() => {
       g.drawImage(mist, 0, 0, W, H);
       return base;
     }
+    /* The same poster in stronger light, small and soft: its bright places shine out over their surroundings. Laid over the
+       poster for a moment, it looks as if the light in the picture itself rose. */
+    function lit(base) {
+      const W = Math.min(480, base.width), H = Math.round(W * base.height / base.width), c = canvas(W, H), g = c.getContext('2d', { alpha: false }), w = 120, h = Math.round(w * H / W), s = canvas(w, h), q = s.getContext('2d');
+      g.imageSmoothingQuality = 'high'; g.filter = 'brightness(1.36) saturate(1.22)'; g.drawImage(base, 0, 0, W, H); g.filter = 'none';
+      q.filter = 'contrast(1.7) brightness(.86) saturate(1.5) blur(5px)'; q.drawImage(base, 0, 0, w, h);
+      g.globalCompositeOperation = 'screen'; g.globalAlpha = .5; g.drawImage(s, 0, 0, W, H); return c;
+    }
     /* The whole cover out of focus, behind the lyrics or a screen on its side. */
     function wash(im, o) {
       const W = 200, H = Math.round(W * o.h / o.w), c = canvas(W, H), g = c.getContext('2d', { alpha: false }), k = Math.max(W / im.width, H / im.height) * 1.25, w = im.width * k, h = im.height * k;
@@ -48,7 +56,7 @@ const Poster = (() => {
     }
     /* The picture made very small, to count its colours. */
     function pixels(im) { const N = 32, c = canvas(N, N), g = c.getContext('2d', { willReadFrequently: true }), side = Math.min(im.width, im.height); g.drawImage(im, (im.width - side) / 2, (im.height - side) * .35, side, side, 0, 0, N, N); return g.getImageData(0, 0, N, N).data; }
-    return { draw, wash, pixels };
+    return { draw, wash, lit, pixels };
   };
   const blobs = new Map();
   const blob = (src) => { if (!blobs.has(src)) { if (blobs.size > 12) blobs.delete(blobs.keys().next().value); blobs.set(src, fetch(src).then((r) => { if (!r.ok) throw new Error('picture'); return r.blob(); }).catch((e) => { blobs.delete(src); throw e; })); } return blobs.get(src); };
@@ -57,7 +65,7 @@ const Poster = (() => {
     if (typeof OffscreenCanvas !== 'undefined' && 'filter' in OffscreenCanvasRenderingContext2D.prototype) {
       const code = `'use strict';const P=(${core})();const kept=new Map();
         onmessage=async(e)=>{const{no,what,key,blob,o}=e.data;try{let im=kept.get(key);if(!im){if(!blob)throw new Error('empty');im=await createImageBitmap(blob);if(kept.size>5){const[k,v]=kept.entries().next().value;kept.delete(k);v.close()}kept.set(key,im)}
-        const r=P[what](im,o);if(what==='pixels')postMessage({no,data:r});else{const b=r.transferToImageBitmap();postMessage({no,bmp:b},[b])}}catch(x){postMessage({no,bad:String(x)})}}`;
+        const r=P[what](im,o);if(what==='pixels')postMessage({no,data:r});else{const l=o.lit?P.lit(r).transferToImageBitmap():null,b=r.transferToImageBitmap();postMessage({no,bmp:b,lit:l},l?[b,l]:[b])}}catch(x){postMessage({no,bad:String(x)})}}`;
       worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
       worker.onmessage = (e) => { const j = jobs.get(e.data.no); jobs.delete(e.data.no); e.data.bad ? j?.no(new Error(e.data.bad)) : j?.ok(e.data); };
       worker.onerror = () => { worker = null; for (const j of jobs.values()) j.no(new Error('worker')); jobs.clear(); };
@@ -69,12 +77,12 @@ const Poster = (() => {
   async function run(what, src, o) {
     let b = null; try { b = await blob(src); } catch { /* tried as an image below */ }
     if (worker) try { return await new Promise((ok, bad) => { jobs.set(++no, { ok, no: bad }); worker.postMessage({ no, what, key: b ? src : '', blob: b, o }); }); } catch { /* drawn here instead */ }
-    const im = b ? await createImageBitmap(b) : await asImage(src), r = here[what](im, o); im.close(); return what === 'pixels' ? { data: r } : { canvas: r };
+    const im = b ? await createImageBitmap(b) : await asImage(src), r = here[what](im, o); im.close(); return what === 'pixels' ? { data: r } : { canvas: r, lit: o.lit ? here.lit(r) : null };
   }
   async function lay(what, into, src, o) {
-    const { still, ...rest } = o, r = await run(what, src, { ...rest, dpr: devicePixelRatio || 1 }); if (still && !still()) { r.bmp?.close(); return false; }
-    if (r.bmp) { into.width = r.bmp.width; into.height = r.bmp.height; into.getContext('bitmaprenderer', { alpha: false }).transferFromImageBitmap(r.bmp); }
-    else { into.width = r.canvas.width; into.height = r.canvas.height; into.getContext('2d', { alpha: false }).drawImage(r.canvas, 0, 0); }
+    const { still, lit, ...rest } = o, r = await run(what, src, { ...rest, lit: !!lit, dpr: devicePixelRatio || 1 }); if (still && !still()) { r.bmp?.close(); r.lit?.close?.(); return false; }
+    const put = (el, x) => { if (!el || !x) return; el.width = x.width; el.height = x.height; if (r.bmp) el.getContext('bitmaprenderer', { alpha: false }).transferFromImageBitmap(x); else el.getContext('2d', { alpha: false }).drawImage(x, 0, 0); };
+    put(into, r.bmp || r.canvas); put(lit, r.lit);
     return true;
   }
   const PAGE = [[.74, 0], [.90, .22], [1, .60], [1.09, .88], [1.20, 1]], PLAYER = [[.80, 0], [.98, .20], [1.12, .44], [1.40, .68], [1.80, .86]], CARD = [[.50, 0], [.76, .34], [.98, .76], [1.22, .96]];

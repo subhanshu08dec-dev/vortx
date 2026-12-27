@@ -301,6 +301,8 @@ public class Main extends Activity {
     @JavascriptInterface public void pick(String list, boolean bare) { runOnUiThread(() -> { if (picker == null) Picker.open(Main.this, list, bare); }); }
     /** How many albums have no cover at all. The answer comes later. */
     @JavascriptInterface public void missing(String list) { new Thread(() -> { int n = 0; try { JSONArray l = new JSONArray(list); for (int i = 0; i < l.length(); i++) if (Finder.bare(getApplicationContext(), l.getJSONObject(i))) n++; } catch (JSONException e) { Log.w("VORTX", "missing", e); } int all = n; runOnUiThread(() -> js("window.__missing&&window.__missing(" + all + ")")); }).start(); }
+    /** How loud the low and the high notes of a song are, moment by moment. The cover moves with it. next is made ready too. */
+    @JavascriptInterface public void pulse(String id, String next) { Pulse.ask(getApplicationContext(), id, next, (d) -> { String text = android.util.Base64.encodeToString(d, android.util.Base64.NO_WRAP); runOnUiThread(() -> js("window.__pulse&&window.__pulse(" + JSONObject.quote(id) + ",'" + text + "')")); }); }
     @JavascriptInterface public void rate(int most) { runOnUiThread(() -> Main.this.rate(most)); }
     @JavascriptInterface public void output() { runOnUiThread(Main.this::output); }
     @JavascriptInterface public void online(boolean on, boolean mobile) { Finder.on = on; Finder.mobile = mobile; }

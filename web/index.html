@@ -114,7 +114,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 .by{max-width:100%;font-size:calc(var(--u)*18);font-weight:400;letter-spacing:-.014em;margin-top:calc(var(--u)*7);color:color-mix(in oklab,var(--pi) 92%,var(--pd));text-align:inherit;display:block}
 .sub{font-size:calc(var(--u)*11.500);font-weight:600;letter-spacing:.005em;margin-top:calc(var(--u)*6);color:color-mix(in oklab,var(--pi) 68%,var(--pd));display:flex;align-items:center;gap:calc(var(--u)*4)}.sub svg{width:calc(var(--u)*15);height:calc(var(--u)*10)}
 .acts{display:flex;align-items:center;gap:calc(var(--u)*10);margin-top:calc(var(--u)*17)}.acts .gap{flex:1}
-.ring{width:calc(var(--u)*40);height:calc(var(--u)*40);border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in oklab,var(--pi) 9%,transparent);box-shadow:inset 0 0 0 .75px color-mix(in oklab,var(--pi) 16%,transparent),inset 0 1px 2px #ffffff1f,0 3px 10px #0002;transition:transform .35s cubic-bezier(.3,1.9,.5,1)}
+.ring{width:calc(var(--u)*40.500);height:calc(var(--u)*40.500);display:grid;place-items:center;flex:none;color:#fff;transition:transform .35s cubic-bezier(.3,1.9,.5,1)}
 .ring:active,.big:active,.go:active{transform:scale(1.1)}
 .ring svg{width:calc(var(--u)*20);height:calc(var(--u)*20)}
 .big{width:calc(var(--u)*55);height:calc(var(--u)*55);border-radius:50%;background:var(--pb,#fff);color:var(--pd);display:grid;place-items:center;flex:none;transition:transform .35s cubic-bezier(.3,1.9,.5,1)}.big svg{width:calc(var(--u)*24);height:calc(var(--u)*24)}
@@ -180,13 +180,17 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 #top.off{opacity:0;transform:translateY(-8px)}#top.off *{pointer-events:none!important}
 #me{width:44px;height:44px;border-radius:50%;overflow:hidden;pointer-events:auto;background:linear-gradient(160deg,#ffb35c,#f0384f);display:grid;place-items:center;color:#fff;transition:scale .35s cubic-bezier(.3,1.7,.5,1)}#me:active{scale:1.1}#me img{width:100%;height:100%;object-fit:cover}#me svg{width:27px;height:27px}
 /* Glass: dark, soft inside, bending at the edge, with a hair of light around it. */
+/* Round buttons that stay where they are: no glass behind them, only a plain dark disc with a thin shine along its upper and lower
+   edge and a fine dark line at its sides. Taken point by point from the reference. */
+:root{--disc:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 122 122' fill='none'%3E%3ClinearGradient id='l' x1='0' y1='0' x2='0' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='white' stop-opacity='0.25'/%3E%3Cstop offset='0.017' stop-color='white' stop-opacity='0.18'/%3E%3Cstop offset='0.067' stop-color='white' stop-opacity='0.11'/%3E%3Cstop offset='0.146' stop-color='white' stop-opacity='0.07'/%3E%3Cstop offset='0.25' stop-color='white' stop-opacity='0.04'/%3E%3Cstop offset='0.5' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='0.75' stop-color='white' stop-opacity='0.05'/%3E%3Cstop offset='0.854' stop-color='white' stop-opacity='0.08'/%3E%3Cstop offset='0.933' stop-color='white' stop-opacity='0.11'/%3E%3Cstop offset='0.983' stop-color='white' stop-opacity='0.17'/%3E%3Cstop offset='1' stop-color='white' stop-opacity='0.21'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='0' y1='0' x2='0' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='black' stop-opacity='0'/%3E%3Cstop offset='0.09' stop-color='black' stop-opacity='0'/%3E%3Cstop offset='0.16' stop-color='black' stop-opacity='0.16'/%3E%3Cstop offset='0.27' stop-color='black' stop-opacity='0.32'/%3E%3Cstop offset='0.5' stop-color='black' stop-opacity='0.52'/%3E%3Cstop offset='0.73' stop-color='black' stop-opacity='0.32'/%3E%3Cstop offset='0.84' stop-color='black' stop-opacity='0.12'/%3E%3Cstop offset='0.93' stop-color='black' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='black' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='white' stop-opacity='0.045'/%3E%3Cstop offset='0.1' stop-color='white' stop-opacity='0.02'/%3E%3Cstop offset='0.2' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='0.8' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='0.9' stop-color='white' stop-opacity='0.02'/%3E%3Cstop offset='1' stop-color='white' stop-opacity='0.045'/%3E%3C/linearGradient%3E%3Ccircle cx='60' cy='60' r='59.6' fill='rgb(53,53,52)' fill-opacity='.8'/%3E%3Ccircle cx='60' cy='60' r='59' fill='url(%23f)'/%3E%3Ccircle cx='60' cy='60' r='55' stroke='url(%23l)' stroke-width='4' opacity='.12'/%3E%3Ccircle cx='60' cy='60' r='58.4' stroke='url(%23l)' stroke-width='1.9'/%3E%3Ccircle cx='60' cy='60' r='60' stroke='url(%23d)' stroke-width='1.8'/%3E%3C/svg%3E");--shine:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 122 122' fill='none'%3E%3ClinearGradient id='l' x1='0' y1='0' x2='0' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='white' stop-opacity='0.25'/%3E%3Cstop offset='0.017' stop-color='white' stop-opacity='0.18'/%3E%3Cstop offset='0.067' stop-color='white' stop-opacity='0.11'/%3E%3Cstop offset='0.146' stop-color='white' stop-opacity='0.07'/%3E%3Cstop offset='0.25' stop-color='white' stop-opacity='0.04'/%3E%3Cstop offset='0.5' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='0.75' stop-color='white' stop-opacity='0.05'/%3E%3Cstop offset='0.854' stop-color='white' stop-opacity='0.08'/%3E%3Cstop offset='0.933' stop-color='white' stop-opacity='0.11'/%3E%3Cstop offset='0.983' stop-color='white' stop-opacity='0.17'/%3E%3Cstop offset='1' stop-color='white' stop-opacity='0.21'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='0' y1='0' x2='0' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='black' stop-opacity='0'/%3E%3Cstop offset='0.09' stop-color='black' stop-opacity='0'/%3E%3Cstop offset='0.16' stop-color='black' stop-opacity='0.16'/%3E%3Cstop offset='0.27' stop-color='black' stop-opacity='0.32'/%3E%3Cstop offset='0.5' stop-color='black' stop-opacity='0.52'/%3E%3Cstop offset='0.73' stop-color='black' stop-opacity='0.32'/%3E%3Cstop offset='0.84' stop-color='black' stop-opacity='0.12'/%3E%3Cstop offset='0.93' stop-color='black' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='black' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='white' stop-opacity='0.045'/%3E%3Cstop offset='0.1' stop-color='white' stop-opacity='0.02'/%3E%3Cstop offset='0.2' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='0.8' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='0.9' stop-color='white' stop-opacity='0.02'/%3E%3Cstop offset='1' stop-color='white' stop-opacity='0.045'/%3E%3C/linearGradient%3E%3Ccircle cx='60' cy='60' r='59' fill='url(%23f)'/%3E%3Ccircle cx='60' cy='60' r='55' stroke='url(%23l)' stroke-width='4' opacity='.12'/%3E%3Ccircle cx='60' cy='60' r='58.4' stroke='url(%23l)' stroke-width='1.9'/%3E%3Ccircle cx='60' cy='60' r='60' stroke='url(%23d)' stroke-width='1.8'/%3E%3C/svg%3E")}
+.disc,.ring{background:var(--disc) 0 0/100% 100% no-repeat;border-radius:50%}
 .glass{position:absolute;border-radius:999px;box-shadow:0 8px 26px #00000052;overflow:clip}
 .glass::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 .7px #ffffff1a,inset 0 1px 1.500px #ffffff1c,inset 0 -1px 1.500px #ffffff1f}
 .glass::before{content:'';position:absolute;inset:0;border-radius:inherit;background:rgb(9 9 10/calc(.50 + (var(--clear) - .30)*.9));pointer-events:none}
 #crown{position:fixed;z-index:5;inset:calc(10px + var(--safe-t)) 0 auto;height:0}
 #crown button{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;z-index:1}
-#crown svg{width:21px;height:21px}
-#crown div{position:absolute;top:0;width:42px;height:42px;transition:opacity .25s,scale .45s cubic-bezier(.3,1.7,.5,1)}
+#crown svg{width:24px;height:24px}
+#crown div{position:absolute;top:1px;width:40.500px;height:40.500px;transition:opacity .25s,scale .45s cubic-bezier(.3,1.7,.5,1)}
 #crown div.off{opacity:0;scale:.6;pointer-events:none}
 #crown div:active{scale:1.14}
 #dock{position:fixed;z-index:6;left:0;bottom:max(16px,calc(7px + var(--safe-b)));width:0;height:0}
@@ -223,9 +227,8 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 <div id="fade"><i></i></div>
 <header id="top"><h1 id="top-t">Home</h1><button id="me" data-act="settings" aria-label="Settings"></button></header>
 <nav id="crown">
-  <span id="cpane"></span>
-  <div id="c-back" class="glass off" style="left:14px"><button data-act="back" aria-label="Back"></button></div>
-  <div id="c-more" class="glass off" style="right:14px"><button data-act="more" aria-label="More options"></button></div>
+  <div id="c-back" class="disc off" style="left:14px"><button data-act="back" aria-label="Back"></button></div>
+  <div id="c-more" class="disc off" style="right:14px"><button data-act="more" aria-label="More options"></button></div>
 </nav>
 <div id="dock">
   <div id="pane"></div>
@@ -247,7 +250,10 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
    does by itself. Nothing on it is drawn again. */
 #p-card{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;transform-origin:0 0;will-change:transform;contain:strict}
 #p-in{position:absolute;left:0;top:0;width:100vw;height:100vh;background:var(--pl)}
-#player .poster{height:100%;opacity:0;transition:opacity .7s;will-change:opacity}#player .poster.on{opacity:1}
+#p-cov,.cov,.light{position:absolute;inset:0}#p-cov{transform-origin:50% 27%;will-change:transform;pointer-events:none}
+.cov{opacity:0;transition:opacity .7s;will-change:opacity}.cov.on{opacity:1}#player .poster{height:100%}.light{width:100%;height:100%;opacity:0;will-change:opacity}
+/* A breath of the song's own colour that rises behind the buttons with the beat. */
+#p-halo{position:absolute;left:-30%;width:160%;top:34%;height:74%;opacity:0;will-change:opacity;pointer-events:none;background:radial-gradient(closest-side,var(--halo,#fff) 0,color-mix(in oklab,var(--halo,#fff) 55%,transparent) 34%,color-mix(in oklab,var(--halo,#fff) 16%,transparent) 68%,transparent)}
 #p-art{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform,opacity;overflow:hidden}
 #p-art img{width:100%;height:100%;object-fit:cover;object-position:50% 35%}
 #p-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 calc(var(--u)*29) calc(var(--safe-b) + var(--u)*20);max-width:calc(var(--u)*440);margin-inline:auto;will-change:transform,opacity}
@@ -255,7 +261,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 .p-head{display:flex;align-items:center;gap:calc(var(--u)*14)}.p-head>div{flex:1}
 #p-title{font-size:calc(var(--u)*18);font-weight:600;letter-spacing:-.018em;line-height:1.36}
 #p-artist{font-size:calc(var(--u)*18);font-weight:400;letter-spacing:-.016em;line-height:1.36;opacity:.82;display:block;max-width:100%;text-align:start}
-.chip{width:calc(var(--u)*29);height:calc(var(--u)*29);border-radius:50%;display:grid;place-items:center;background:color-mix(in oklab,var(--ink) 15%,transparent);flex:none;position:relative;transition:transform .35s cubic-bezier(.3,1.9,.5,1)}.chip::after{content:'';position:absolute;inset:-8px}.chip:active{transform:scale(1.16)}.chip svg{width:calc(var(--u)*18);height:calc(var(--u)*18)}
+.chip{width:calc(var(--u)*29);height:calc(var(--u)*29);border-radius:50%;display:grid;place-items:center;background:var(--shine) 0 0/100% 100% no-repeat,color-mix(in oklab,var(--ink) 15%,transparent);flex:none;position:relative;transition:transform .35s cubic-bezier(.3,1.9,.5,1)}.chip::after{content:'';position:absolute;inset:-8px}.chip:active{transform:scale(1.16)}.chip svg{width:calc(var(--u)*18);height:calc(var(--u)*18)}
 #seek{--fillc:var(--ink);height:calc(var(--u)*38);flex:none;margin-top:calc(var(--u)*10)}
 #seek .sl-rail{height:calc(var(--u)*6);margin-top:calc(var(--u)*-3);background:color-mix(in oklab,var(--ink) 27%,transparent)}#seek .sl-rail i{border-radius:0}
 .p-time{display:flex;justify-content:space-between;align-items:center;height:calc(var(--u)*22);margin-top:calc(var(--u)*-9);font-size:calc(var(--u)*11.500);font-weight:600;letter-spacing:.01em;font-variant-numeric:tabular-nums}
@@ -271,7 +277,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 .p-foot{display:flex;justify-content:space-between;padding-inline:calc(var(--u)*25)}.p-foot button{width:calc(var(--u)*48);height:calc(var(--u)*48);color:color-mix(in oklab,var(--ink) 78%,transparent)}.p-foot svg{width:calc(var(--u)*23);height:calc(var(--u)*23)}
 .words #p-ui{color:#fff;--ink:#fff}.p-foot button{isolation:isolate}.p-foot [aria-pressed=true]{color:#fff}.p-foot [aria-pressed=true]::after{content:'';position:absolute;z-index:-1;inset:calc(var(--u)*4);border-radius:50%;background:color-mix(in oklab,var(--ink) 26%,transparent)}
 /* ---------- Lyrics: big lines, the sung one white and filling word by word, the others dim and out of focus ---------- */
-#p-wash{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .6s;pointer-events:none}.words #p-wash{opacity:1}
+#p-wash{position:absolute;inset:0;width:100%;height:100%;scale:1.3;will-change:transform;opacity:0;transition:opacity .6s;pointer-events:none}.words #p-wash{opacity:1}
 #p-ui{pointer-events:none}#p-ui>*{pointer-events:auto;transition:opacity .45s,transform .6s cubic-bezier(.2,.9,.25,1)}
 #p-words{position:absolute;inset:0;overflow:hidden;touch-action:none;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;color:#fff}
 .words #p-words{opacity:1;visibility:visible;transition:opacity .45s .1s}
@@ -295,11 +301,11 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 .quiet #p-ui>*{opacity:0;transform:translateY(46px);pointer-events:none}.quiet #p-small{opacity:0;transform:translateY(-40px);pointer-events:none}
 </style>
 <section id="player" aria-label="Player" aria-hidden="true"><div id="p-card"><div id="p-in">
-  <canvas class="poster on"></canvas><canvas class="poster"></canvas>
+  <div id="p-cov"><div class="cov on"><canvas class="poster"></canvas><canvas class="light"></canvas></div><div class="cov"><canvas class="poster"></canvas><canvas class="light"></canvas></div></div>
   <div id="p-art"><img alt="" id="p-img"></div>
   <button id="p-grab" data-act="close" aria-label="Close player"></button>
   <div id="p-small"><img alt="" id="s-img"><div><b class="cut" id="s-title"></b><span class="cut" id="s-artist"></span></div><button class="chip" id="s-fav" data-act="fav" aria-label="Favourite"></button><button class="chip" data-act="words-menu" aria-label="Lyrics options" id="p-wmore"></button></div>
-  <canvas id="p-wash"></canvas><div id="p-words"></div>
+  <canvas id="p-wash"></canvas><div id="p-halo"></div><div id="p-words"></div>
   <div id="p-ui">
     <div class="p-head"><div><div id="p-title" class="cut"></div><button id="p-artist" class="cut" data-act="go-album"></button></div>
       <button class="chip" id="p-fav" data-act="fav" aria-label="Favourite"></button><button class="chip" id="p-more" data-act="song-menu" aria-label="Song options"></button></div>
@@ -343,6 +349,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 <script src="switch.js"></script>
 <script src="motion.js"></script>
 <script src="poster.js"></script>
+<script src="pulse.js"></script>
 <script src="tags.js"></script>
 <script src="icons.js"></script>
 <script src="app.js"></script>

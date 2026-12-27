@@ -2,6 +2,11 @@
 
 The app shows the points of the newest version when it offers an update.
 
+## 1.5.0
+- Living cover: its light rises softly with every beat of the song. Can be turned off in Settings
+- Round buttons that do not move are plain discs with a thin shine, no glass behind them
+- Pulling the player while a song plays is smoother
+
 ## 1.4.0
 - The player opens, closes and follows your finger without a hitch
 - Always runs at the full rate of your screen, 90 or 120 pictures a second
