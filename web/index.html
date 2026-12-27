@@ -42,10 +42,12 @@ h1{font-size:34px;font-weight:800;letter-spacing:-.025em;line-height:1.05;margin
 h2{font-size:22px;font-weight:750;letter-spacing:-.015em;margin:34px 0 13px;padding-inline:18px}
 .name{display:flex;align-items:center;gap:1px;font-weight:800;letter-spacing:-.01em}
 .mark{width:40px;height:40px;margin:-2px -1px 0 -5px;color:var(--tint);flex:none;overflow:visible}
-.mark .eyes{transform-origin:512px 625px;animation:blink 5.2s infinite}
-@keyframes blink{0%,94%,100%{transform:none}96.5%{transform:scaleY(.06)}}
-.playing .mark{animation:nod 1.08s cubic-bezier(.4,0,.6,1) infinite alternate}
-@keyframes nod{from{transform:rotate(-5deg) translateY(1px)}to{transform:rotate(7deg) translateY(-1px)}}
+.mark .eyes{transform-origin:512px 625px}
+.blink .eyes{animation:blink .28s}
+@keyframes blink{45%,55%{transform:scaleY(.06)}}
+/* A few nods when a song starts, then still. An endless one would redraw the glass all day. */
+.nod .mark{animation:nod .54s cubic-bezier(.4,0,.6,1) 8 alternate}
+@keyframes nod{from{transform:none}to{transform:rotate(9deg) translateY(-1px)}}
 .hello{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:11vh 34px 0}.hello .mark{width:148px;height:148px;margin:0 0 10px;color:var(--text)}.hello h1{font-size:30px}.hello p{color:var(--soft);line-height:1.5;margin:0 0 14px;max-width:340px}.hello .pill{min-width:230px}
 .news{display:flex;align-items:center;gap:13px;width:calc(100% - 36px);margin:0 18px 16px;padding:13px 16px;border-radius:18px;background:#ffffff14;text-align:start}.news svg{width:24px;height:24px;color:var(--tint);flex:none}.news b{display:block;font-weight:650}.news span{color:var(--soft);font-size:14px}.news>div{flex:1}
 .bar{height:5px;border-radius:3px;background:#ffffff26;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--tint);width:0;transition:width .3s}
@@ -73,7 +75,7 @@ h2{font-size:22px;font-weight:750;letter-spacing:-.015em;margin:34px 0 13px;padd
 .row.on .beat{display:flex;position:absolute;z-index:1;inset:auto 0 15px;justify-content:center;color:#fff}
 .row.on .num .beat{position:static;color:var(--tint);justify-content:start}.row.on .num i{display:none}
 .beat s{width:3.5px;height:100%;border-radius:2px;background:currentColor;transform-origin:bottom;transform:scaleY(.25)}
-.playing .beat s{animation:beat .9s ease-in-out infinite alternate}
+.playing .beat s{animation:beat .9s steps(5) infinite alternate}
 .beat s:nth-child(2){animation-delay:-.55s!important;animation-duration:.7s!important}.beat s:nth-child(3){animation-delay:-.25s!important;animation-duration:1.05s!important}
 @keyframes beat{0%{transform:scaleY(.22)}45%{transform:scaleY(.95)}70%{transform:scaleY(.5)}100%{transform:scaleY(.8)}}
 .col{width:min(86vw,370px)}

@@ -404,13 +404,17 @@ function buttons() {
   document.body.classList.toggle('playing', on); if (!shell && 'mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
 }
 function mark(inside = document) { const id = queue[pos]; inside.querySelectorAll('.row[data-song]').forEach((r) => r.classList.toggle('on', r.dataset.song === id)); }
-for (const e of ['play', 'pause']) sound.addEventListener(e, () => { buttons(); remember(); beat(); heroNow(); });
+for (const e of ['play', 'pause']) sound.addEventListener(e, () => { buttons(); remember(); beat(); heroNow(); if (e === 'play') play1('nod', 4500); });
 sound.addEventListener('ended', () => { if (sleepEnd) { sleepEnd = false; buttons(); return; } next(true); });
 sound.addEventListener('timeupdate', () => { const s = cur(); if (!s) return; if (!shell && !counted && sound.currentTime > Math.min(20, (s.dur || 60) / 2)) { counted = true; saved.plays[s.id] = plays(s) + 1; save(); } if (!shell && sleepAt && Date.now() > sleepAt) { sleepAt = 0; sound.pause(); toast('Good night'); } if (Math.abs(sound.currentTime - (saved.last?.t || 0)) > 5) remember(); clock(); });
 if (!shell && 'mediaSession' in navigator) for (const [k, f] of [['play', start], ['pause', () => sound.pause()], ['nexttrack', () => next()], ['previoustrack', prev], ['seekto', (d) => { sound.currentTime = d.seekTime; clock(); }]]) try { navigator.mediaSession.setActionHandler(k, f); } catch { /* not offered here */ }
 const total = () => isFinite(sound.duration) && sound.duration ? sound.duration : cur()?.dur || 0;
-let scrub = -1;
-function clock() { const d = total(), t = scrub >= 0 ? scrub * d : sound.src ? sound.currentTime : saved.last?.t || 0, f = d ? clamp(t / d, 0, 1) : 0; $('fill').style.transform = `scaleX(${f.toFixed(4)})`; const a = time(t), b = '−' + time(d - t); if ($('p-now').textContent !== a) $('p-now').textContent = a; if ($('p-left').textContent !== b) $('p-left').textContent = b; $('seek').setAttribute('aria-valuenow', Math.round(f * 100)); $('seek').setAttribute('aria-valuetext', `${a} of ${time(d)}`); }
+let scrub = -1, filled = -1;
+function clock() { const d = total(), t = scrub >= 0 ? scrub * d : sound.src ? sound.currentTime : saved.last?.t || 0, f = d ? clamp(t / d, 0, 1) : 0; const w = Math.round(f * 1400) / 1400; if (w !== filled) $('fill').style.transform = `scaleX(${filled = w})`; const a = time(t), b = '−' + time(d - t); if ($('p-now').textContent !== a) $('p-now').textContent = a; if ($('p-left').textContent !== b) $('p-left').textContent = b; if (said !== a + b) { said = a + b; $('seek').setAttribute('aria-valuenow', Math.round(f * 100)); $('seek').setAttribute('aria-valuetext', `${a} of ${time(d)}`); } }
+let said = '';
+/* The V blinks now and then, and nods when a song starts. */
+const play1 = (name, ms) => { const c = document.body.classList; c.remove(name); requestAnimationFrame(() => { c.add(name); setTimeout(() => c.remove(name), ms); }); };
+setInterval(() => { if (!document.hidden && !page && !tab && !sheet.to && !calm.matches) play1('blink', 320); }, 5600);
 /* While the big player is open the line moves on every frame, not four times a second. */
 let beating = 0; function beat() { if (!beating && !sound.paused && sheet.v > .5) { const f = () => { clock(); beating = !sound.paused && sheet.v > .5 && !document.hidden ? requestAnimationFrame(f) : 0; }; beating = requestAnimationFrame(f); } }
 { /* The seek line, with a bead of glass under the finger. */
