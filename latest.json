@@ -1,7 +1,13 @@
 {
-  "code": 10300,
-  "version": "1.3.0",
-  "notes": ["Round glass drop with a real reflection, as in your video", "Every tab icon has its own animation", "Runs smoother", "Covers found in India too"],
-  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10300.apk",
-  "sha256": "8f89afe1ac6cbbe1171c56715ec98e517925cfd56fd10f22746abafb23b35fda"
+  "code": 10400,
+  "version": "1.4.0",
+  "notes": [
+    "The player opens, closes and follows your finger smoothly",
+    "Runs at your screen's full rate, 90 or 120 Hz",
+    "White bar and cut icons fixed, glass a touch less clear",
+    "Finds many more covers",
+    "Pick missing covers yourself, one tap each"
+  ],
+  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10400.apk",
+  "sha256": "d680ad7be488c4d022ba1266f59dc7e33fa4165889aa77d636fce15e633c3de5"
 }
