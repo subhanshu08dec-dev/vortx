@@ -2,6 +2,14 @@
 
 The app shows the points of the newest version when it offers an update.
 
+## 1.4.0
+- The player opens, closes and follows your finger without a hitch
+- Always runs at the full rate of your screen, 90 or 120 pictures a second
+- The white bar while dragging the glass is gone, and icons are no longer cut
+- Glass a touch less clear
+- Finds many more covers: looks for every singer, the film and other spellings
+- Pick missing covers yourself, one tap each. Nothing looks empty any more
+
 ## 1.3.0
 - Glass rebuilt after the video: a round, clear drop with a real reflection
 - Every tab icon has its own small animation

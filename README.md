@@ -6,6 +6,7 @@ A music player for the MP3 files on your phone. Covers fill the screen and melt 
 
 - Finds the songs on the phone by itself. The files stay on the phone.
 - Finds sharp covers by song name: Deezer, MusicBrainz with the Cover Art Archive, TheAudioDB. Can be turned off. For personal use only. A picture shared to VORTX from another app becomes a cover too.
+- Covers that are not found by name can be picked by hand with [COV](https://covers.musichoarders.xyz), which looks in many music shops at once. It is only opened by you, and only the cover you tap is taken. Songs without any cover get one drawn from their name.
 - Playlists and albums with your own photo, title font, layout and colour.
 - Lyrics from the song's file, from LRCLIB, or pasted in. They fill word by word with the song.
 - Radio: endless mixes from your own songs.

@@ -18,27 +18,24 @@ const MARK = '<svg class="mark" viewBox="90 90 844 844" aria-hidden="true"><g tr
 $('m-next').innerHTML = $('p-next').innerHTML = I.next; $('p-prev').innerHTML = I.prev; $('p-shuffle').innerHTML = I.shuffle; $('p-queue').innerHTML = I.queue; $('p-lyrics').innerHTML = I.words; $('p-output').innerHTML = I.output; $('p-more').innerHTML = $('p-wmore').innerHTML = I.dots;
 $('c-back').firstElementChild.innerHTML = I.back; $('c-more').firstElementChild.innerHTML = I.dots;
 
-/* 120 pictures a second that come unevenly look worse than 60 that come evenly. If the phone cannot hold the fast rate
-   while the glass moves, the app goes to 60. If that is too much as well, it says so once. */
-let paced = [];
-function pace(dt) {
-  if (dt < .003) return; paced.push(dt); if (paced.length < 160) return; const l = paced.sort((a, b) => a - b), quick = l[16], late = l.filter((d) => d > quick * 1.5).length / l.length; paced = [];
-  if (quick < .0125) { if (late > .16 && saved.fast && shell?.rate) { saved.fast = false; save(); shell.rate(60); } }
-  else if (late > .5 && !saved.hinted && !saved.light) { saved.hinted = true; save(); toast('Not smooth? Try Light glass in Settings'); }
-}
-/* Pages nobody looks at are brought up to date in quiet moments, one at a time. */
+/* True while something moves. Heavy work waits until it is over. */
+const busy = () => finger >= 0 || bound >= 0 || document.hidden || pulling || !sheet.still || up.v > .02 || performance.now() < calmAt;
+let pulling = false, calmAt = 0; const hold = (ms) => { calmAt = Math.max(calmAt, performance.now() + ms); };
+/* Pages that are out of date are brought up to date in quiet moments, one at a time. */
 let freshJob = 0;
 function freshen() {
   clearTimeout(freshJob); freshJob = setTimeout(() => {
-    if (finger >= 0 || bound >= 0 || document.hidden || (sheet.v > .01 && sheet.v < .99) || up.v > .02) { freshen(); return; }
-    const n = all.length && TABS.map((t) => t[0]).find((x) => stale.has(x) && (page || x !== TABS[tab][0])); if (n) { render(n); dress(n); freshen(); }
+    if (busy()) { freshen(); return; }
+    const n = all.length && TABS.map((t) => t[0]).find((x) => stale.has(x) && (page || x !== TABS[tab][0] || sheet.v > .99)); if (n) { render(n); dress(n); freshen(); }
   }, 280);
 }
 
 /* ---------- What the app remembers ---------- */
 const KEY = 'lilt.v1';
-const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .15, recent: [], real: false, mobile: true, songwords: true, fast: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
+const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .15, recent: [], real: false, mobile: true, songwords: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+/* Kept in a quiet moment, several changes at once. When the app goes away, at once. */
+let saveJob = 0; const saveNow = () => { clearTimeout(saveJob); saveJob = 0; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
+const save = () => { if (!saveJob) saveJob = setTimeout(function go() { if (document.documentElement.dataset.ready && !document.hidden && busy()) { saveJob = setTimeout(go, 400); return; } saveNow(); }, 350); };
 const DB = {
   open() { return this.job ||= new Promise((ok, no) => { const r = indexedDB.open('lilt', 1); r.onupgradeneeded = () => { for (const s of ['songs', 'files', 'art']) r.result.createObjectStore(s); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
   async run(store, mode, f) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(...[].concat(store).map((s) => t.objectStore(s))); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); },
@@ -69,12 +66,18 @@ function index() {
   for (const a of albums.values()) { a.songs.sort((x, y) => x.disc - y.disc || x.track - y.track || byTitle(x, y)); if (!a.songs.every((s) => (s.albumArtist || s.artist) === a.artist)) a.artist = 'Various artists'; }
 }
 /* A cover for songs that have none, drawn from the name so it is always the same. */
-function madeUp(name) {
-  let h = 7; for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  const c = document.createElement('canvas'), g = c.getContext('2d'), hue = h % 360; c.width = c.height = 480;
-  const r = (n) => ((h >>> n) % 97) / 97, bg = g.createLinearGradient(0, 0, 480, 480); bg.addColorStop(0, `hsl(${hue} 68% 60%)`); bg.addColorStop(1, `hsl(${(hue + 48) % 360} 70% 30%)`); g.fillStyle = bg; g.fillRect(0, 0, 480, 480);
-  for (let i = 7; i > 0; i--) { g.fillStyle = `hsl(${(hue + i * 13) % 360} 74% ${28 + i * 7}% / .5)`; g.beginPath(); g.arc(120 + r(3) * 240, 200 + r(9) * 160, i * 46, 0, 7); g.fill(); }
-  return new Promise((ok) => c.toBlob((b) => ok(b), 'image/jpeg', .86));
+function madeUp(name, who = '') {
+  let h = 7; for (const c of name) h = (Math.imul(h, 31) + c.codePointAt(0)) | 0; h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = (h ^ h >>> 12) >>> 0;
+  const dice = () => { h = (h + 0x6d2b79f5) >>> 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const N = 700, c = document.createElement('canvas'), g = c.getContext('2d'), hue = Math.floor(dice() * 360), far = [38, 150, 205, 320][Math.floor(dice() * 4)]; c.width = c.height = N;
+  g.fillStyle = `hsl(${hue} 64% 18%)`; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 5; i++) { const x = N * (dice() * 1.1 - .05), y = N * (i < 3 ? dice() * .75 : .75 + dice() * .4), r = N * (.48 + dice() * .34), t = (hue + (i % 2 ? far + dice() * 28 : dice() * 34)) % 360, m = g.createRadialGradient(x, y, 0, x, y, r), l = i < 3 ? 60 : 26; m.addColorStop(0, `hsl(${t} 82% ${l}% / .92)`); m.addColorStop(1, `hsl(${t} 82% ${l}% / 0)`); g.fillStyle = m; g.fillRect(0, 0, N, N); }
+  const d = g.createLinearGradient(0, N * .35, 0, N); d.addColorStop(0, '#0000'); d.addColorStop(1, '#0000008c'); g.fillStyle = d; g.fillRect(0, 0, N, N);
+  const edge = N * .075, room = N - edge * 2, words = name.split(/\s+/); let size = N * .19, lines = [name];
+  for (; size > N * .07; size *= .92) { g.font = `900 ${size}px "SF Pro Display",Inter,Roboto,system-ui,sans-serif`; lines = []; let l = ''; for (const w of words) { const n = l ? l + ' ' + w : w; if (l && g.measureText(n).width > room) { lines.push(l); l = w; } else l = n; } lines.push(l); if (lines.length <= 4 && lines.length * size * .98 < N * .62 && lines.every((x) => g.measureText(x).width <= room)) break; }
+  g.fillStyle = '#fff'; lines = lines.slice(0, 4); const foot = N - edge - (who ? N * .085 : 0); lines.forEach((l, i) => g.fillText(l, edge, foot - (lines.length - 1 - i) * size * .98 - size * .08, room));
+  if (who) { g.font = `500 ${N * .052}px Inter,Roboto,system-ui,sans-serif`; g.fillStyle = '#ffffffcc'; g.fillText(who, edge, N - edge * 1.05, room); }
+  return new Promise((ok) => c.toBlob((b) => ok(b), 'image/jpeg', .9));
 }
 /* An album can have a picture the person chose. It is used wherever the album's cover would be. */
 const own1 = (k) => { const n = 'look:album-' + k; return art.has(n) ? n : k; };
@@ -94,9 +97,8 @@ const PLAIN = { deep: '#222229', mid: '#55555f', tint: '#c9ccff', ink: '#f6f5fb'
 async function colours(k) {
   const a = art.get(own1(k)); if (!a) return PLAIN;
   return a.pal ||= (async () => {
-    const im = new Image(); im.src = a.thumb; try { await im.decode(); } catch { return PLAIN; }
-    const N = 32, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = N; const side = Math.min(im.naturalWidth, im.naturalHeight); g.drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) * .35, side, side, 0, 0, N, N);
-    const d = g.getImageData(0, 0, N, N).data, bins = Array.from({ length: 24 }, () => [0, 0, 0, 0]), low = [0, 0, 0, 0], edge = Array.from({ length: 12 }, () => [0, 0, 0, 0]);
+    const N = 32; let d; try { d = await Poster.pixels(a.thumb); } catch { return PLAIN; }
+    const bins = Array.from({ length: 24 }, () => [0, 0, 0, 0]), low = [0, 0, 0, 0], edge = Array.from({ length: 12 }, () => [0, 0, 0, 0]);
     for (let i = 0; i < N * N; i++) {
       const [L, A, B] = lab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), C = Math.hypot(A, B), n = bins[((Math.atan2(B, A) / Math.PI + 1) * 12 | 0) % 24], w = C * (L > .22 && L < .94 ? 1 : .25);
       n[0] += w; n[1] += A * w; n[2] += B * w; n[3] += C * w;
@@ -322,7 +324,7 @@ function route(name) {
   if (name === 'player') { openPlayer(); return; }
   if (sheet) { sheet.to = 0; wake(); }
   const t = TABS.findIndex((x) => x[0] === name);
-  if (t >= 0) { if (t !== tab || page || $(name).hidden || stale.has(name)) showTab(t); }
+  if (t >= 0) { if (t !== tab || page || $(name).hidden) showTab(t); }
   else if (name !== page || $('page').hidden) void openPage(name);
 }
 addEventListener('hashchange', () => { const n = decodeURIComponent(location.hash.slice(1)) || 'home'; if (n === trail[trail.length - 2]) trail.pop(); else if (n !== trail[trail.length - 1]) trail.push(n); route(n); });
@@ -354,16 +356,20 @@ function layout(now) {
   $('hit').style.display = full ? '' : 'none'; $('solo').style.pointerEvents = full ? 'none' : ''; $('solo').tabIndex = full ? -1 : 0; $('side').style.pointerEvents = full ? 'none' : ''; $('q').tabIndex = m === 'search' ? 0 : -1; $('q').style.pointerEvents = m === 'search' ? '' : 'none'; $('q').disabled = m !== 'search';
   if (now) { drawDock(); drawPlayer(); } else wake();
 }
-const px = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio;
-const show = (el, a) => { const v = a > .012 ? 'visible' : 'hidden'; if (el.style.visibility !== v) el.style.visibility = v; if (el.dataset.a !== a.toFixed(2)) { el.dataset.a = a.toFixed(2); el.style.opacity = a > .995 ? '' : a.toFixed(3); } };
-const at = (el, x, y, more = '') => { const t = `translate3d(${px(x)}px,${px(y)}px,0)${more}`; if (el.dataset.t !== t) el.style.transform = el.dataset.t = t; };
+const px = (v) => v.toFixed(2);
+const show = (el, a) => { const v = a > .012 ? 'visible' : 'hidden', o = a > .995 ? '1' : a.toFixed(3); if (el._v !== v) el.style.visibility = el._v = v; if (el._a !== o) el.style.opacity = el._a = o; };
+const at = (el, x, y, more = '') => { const t = `translate3d(${px(x)}px,${px(y)}px,0)${more}`; if (el._t !== t) el.style.transform = el._t = t; };
 let holed = false;
+const put = (el, name, v) => { if (el[name] !== v) { el[name] = v; return true; } return false; };
+const paned2 = {};
 /* When nothing changes its shape, one sheet of glass does the work of all pieces. */
 const parts = [tw, th, ink, sx, sw, sa, mx, my, mw, ma, mh];
 let paneJob = 0, paned = false;
 function gather() {
   const still = sheet.v === 0 && parts.every((s) => s.still);
-  if (!still) { clearTimeout(paneJob); paneJob = 0; if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); } return; }
+  /* Under the moving player the bar slides away: nobody sees it bend then, so it does not. */
+  const under = sheet.v > 0; if (put(paned2, 'under', under)) { for (const k in G) G[k].rest(under || paned); $('fade').style.visibility = under ? 'hidden' : ''; }
+  if (!still) { clearTimeout(paneJob); paneJob = 0; if (paned) { paned = false; for (const k in G) G[k].rest(under); pane.hide(); } return; }
   if (paned || paneJob) return;
   paneJob = setTimeout(() => {
     paneJob = 0; if (sheet.v !== 0 || !parts.every((s) => s.still)) return;
@@ -373,13 +379,12 @@ function gather() {
 }
 /* The two round buttons of a page share one as well. */
 function crownPane(on) { const ok = on && cpane.show(vw, 42, [[14, 0, 42, 42], ...($('c-more').classList.contains('off') ? [] : [[vw - 56, 0, 42, 42]])]); if (!on) cpane.hide(); for (const p of C) p.rest(!!ok || !on); }
-const put = (el, name, v) => { if (el[name] !== v) { el[name] = v; return true; } return false; };
 function drawDock() {
   const away = clamp(sheet.v, 0, 1), u = clamp(up.v, 0, 1.15), t = clamp(u, 0, 1), down = away * 150, i = clamp(ink.v, 0, 1);
   gather();
   G.tabs.size(clamp(tw.v, h, W), th.v); at($('tabs'), 0, down);
-  at($('ink'), 0, down - Math.min(0, th.v - H)); show($('ink'), smooth(.45, 1, i));
-  show($('solo'), 1 - smooth(0, .55, i)); at($('solo'), 0, down);
+  at($('ink'), 0, down - Math.min(0, th.v - H)); show($('ink'), smooth(.72, 1, i));
+  show($('solo'), 1 - smooth(.08, .5, i)); at($('solo'), 0, down);
   G.side.size(Math.max(h, sw.v), h); at($('side'), sx.v, down); show($('side'), clamp(sa.v, 0, 1));
   const f = smooth(150, 250, sw.v).toFixed(2); if (put($('q'), '_o', f)) $('q').style.opacity = $('clear').style.opacity = f;
   G.mini.size(Math.max(120, mw.v), mh.v); at($('mini'), mx.v, -my.v); { const k = clamp((mh.v - h) / (HM - h), 0, 1).toFixed(3); if (put($('mini'), '_k', k)) $('mini').style.setProperty('--k', k); }
@@ -421,7 +426,7 @@ const MOVES = [
 function ping(i) { if (calm.matches) return; for (const r of rows) { const g = r.children[i]?.querySelector('svg'); if (g) MOVES[i](g); } }
 const tickle = (n) => { if (!saved.haptic) return; if (shell) { shell.tick(); return; } try { navigator.vibrate?.(n); } catch { /* no motor */ } };
 frames.add((dt) => {
-  pace(dt); drawDock(); drawPlayer();
+  drawDock(); drawPlayer();
   /* The drop has arrived. Now, while nothing moves, the page changes; then the drop comes down and the icon plays. */
   if (bound >= 0 && finger < 0 && Math.abs(lx.v - lx.to) < 1.6 && Math.abs(lx.s) < 90) { const i = bound; bound = -1; land(i); }
   return bound >= 0;
@@ -432,10 +437,10 @@ function land(i) {
   requestAnimationFrame(() => requestAnimationFrame(down));
 }
 { /* Holding, dragging and throwing the drop. */
-  const hit = $('hit'); let x0 = 0, grab = 0, moved = false, over = 0, was = 0, wasT = 0, vel = 0, top = 0;
-  const where = (e) => e.clientX - X, light = (e) => { $('glow').style.transform = `translate3d(${(where(e) - W).toFixed(0)}px,${(e.clientY - top - H).toFixed(0)}px,0)`; };
+  const hit = $('hit'); let x0 = 0, grab = 0, moved = false, over = 0, was = 0, wasT = 0, vel = 0;
+  const where = (e) => e.clientX - X, light = (e) => { $('glow').style.transform = `translate3d(${(clamp(where(e), 0, W) - W / 2).toFixed(1)}px,0,0)`; }; /* only sideways: moved down with the finger, its upper edge used to come into view */
   const lit = (i) => { if (hot !== i) { hot = i; cells(); } };
-  hit.addEventListener('pointerdown', (e) => { if (finger >= 0 || e.button) return; finger = e.pointerId; bound = -1; hit.setPointerCapture(finger); top = hit.getBoundingClientRect().top; x0 = was = where(e); wasT = e.timeStamp; vel = 0; moved = false; over = nearest(x0); light(e); grab = Math.abs(x0 - lx.v) < cell() * .7 ? lx.v - x0 : 0; lx.set(520, 37); if (!grab) { lx.to = centre(over); lit(over); } up.set(420, 27); up.to = 1; wake(); });
+  hit.addEventListener('pointerdown', (e) => { if (finger >= 0 || e.button) return; finger = e.pointerId; bound = -1; hit.setPointerCapture(finger); x0 = was = where(e); wasT = e.timeStamp; vel = 0; moved = false; over = nearest(x0); light(e); grab = Math.abs(x0 - lx.v) < cell() * .7 ? lx.v - x0 : 0; lx.set(520, 37); if (!grab) { lx.to = centre(over); lit(over); } up.set(420, 27); up.to = 1; wake(); });
   hit.addEventListener('pointermove', (e) => {
     if (e.pointerId !== finger) return; const x = where(e), dt = e.timeStamp - wasT;
     if (dt > 6) { vel = mix(vel, (x - was) / dt, .6); was = x; wasT = e.timeStamp; }
@@ -530,7 +535,8 @@ async function face(s) {
   $('p-img').src = pic(s.ak, 1); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) { void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {}); }
   if (!shell && 'mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || '', artwork: [{ src: new URL(pic(s.ak, 1), location.href).href, sizes: '512x512' }] });
   const c = await colours(s.ak); if (job !== faceJob) return;
-  const r = document.documentElement.style; r.setProperty('--tint', c.tint); r.setProperty('--deep', c.deep); r.setProperty('--ink', c.ink); $('player').style.setProperty('--pl', c.deep);
+  /* Only the player takes the colours of the song. Set on the whole page they made the phone work out every element again. */
+  const r = $('player').style; r.setProperty('--ink', c.ink); r.setProperty('--pl', c.deep);
   setTimeout(() => { if (job === faceJob) void wear(s.ak); }, sheet.v > .1 ? 0 : 260); freshen();
 }
 /* Puts the poster of a song on the player. The old one stays underneath until the new one is there. */
@@ -550,9 +556,9 @@ function buttons() {
   document.body.classList.toggle('playing', on); if (!shell && 'mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
 }
 function mark(inside = document) { const id = queue[pos]; inside.querySelectorAll('.row[data-song]').forEach((r) => r.classList.toggle('on', r.dataset.song === id)); }
-for (const e of ['play', 'pause']) sound.addEventListener(e, () => { buttons(); remember(); beat(); heroNow(); if (e === 'play') play1('nod', 4500); });
+for (const e of ['play', 'pause']) sound.addEventListener(e, () => { buttons(); remember(); beat(); });
 sound.addEventListener('ended', () => { if (sleepEnd) { sleepEnd = false; buttons(); return; } next(true); });
-sound.addEventListener('timeupdate', () => { const s = cur(); if (!s) return; if (!shell && !counted && sound.currentTime > Math.min(20, (s.dur || 60) / 2)) { counted = true; saved.plays[s.id] = plays(s) + 1; save(); } if (!shell && sleepAt && Date.now() > sleepAt) { sleepAt = 0; sound.pause(); toast('Good night'); } if (Math.abs(sound.currentTime - (saved.last?.t || 0)) > 5) remember(); if (sheet.v > .01) clock(); });
+sound.addEventListener('timeupdate', () => { const s = cur(); if (!s) return; if (!shell && !counted && sound.currentTime > Math.min(20, (s.dur || 60) / 2)) { counted = true; saved.plays[s.id] = plays(s) + 1; save(); } if (!shell && sleepAt && Date.now() > sleepAt) { sleepAt = 0; sound.pause(); toast('Good night'); } if (Math.abs(sound.currentTime - (saved.last?.t || 0)) > 20) remember(); if (sheet.v > .01) clock(); });
 if (!shell && 'mediaSession' in navigator) for (const [k, f] of [['play', start], ['pause', () => sound.pause()], ['nexttrack', () => next()], ['previoustrack', prev], ['seekto', (d) => { sound.currentTime = d.seekTime; clock(); }]]) try { navigator.mediaSession.setActionHandler(k, f); } catch { /* not offered here */ }
 const total = () => isFinite(sound.duration) && sound.duration ? sound.duration : cur()?.dur || 0;
 /* The line, the time that has passed and the time that is left. While a finger is on the line it shows where you would land. */
@@ -564,9 +570,6 @@ function clock() {
   $('p-now').textContent = a; $('p-left').textContent = b; $('seek').setAttribute('aria-valuenow', Math.round(f * 100)); $('seek').setAttribute('aria-valuetext', `${a} of ${time(d)}`);
 }
 const jumpTo = (t) => { sound.currentTime = t; remember(t); clock(); };
-/* The V blinks now and then, and nods when a song starts. */
-const play1 = (name, ms) => { const c = document.body.classList; c.remove(name); requestAnimationFrame(() => { c.add(name); setTimeout(() => c.remove(name), ms); }); };
-setInterval(() => { if (!document.hidden && !page && !tab && !sheet.to && !calm.matches) play1('blink', 320); }, 5600);
 /* While the big player is open the line moves on every frame, not four times a second. */
 let beating = 0; function beat() { if (!beating && !sound.paused && sheet.v > .5) { const f = () => { clock(); follow(); beating = !sound.paused && sheet.v > .5 && !document.hidden ? requestAnimationFrame(f) : 0; }; beating = requestAnimationFrame(f); } }
 $('seek').addEventListener('keydown', (e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { jumpTo(clamp(sound.currentTime + d, 0, total())); e.preventDefault(); } });
@@ -694,34 +697,35 @@ let vw = 0, vh = 0, artW = 0, artH = 0, artX = 0, artY = 0, wide = false, shown 
 function openPlayer() { if (cur()) { sheet.set(300, 31); sheet.to = 1; void wear(cur().ak); wake(); } }
 function closePlayer() { if (trail[trail.length - 1] === 'player' && trail.length > 1) history.back(); else { sheet.to = 0; go(page || TABS[tab][0], true); wake(); } }
 const lift = () => { if (location.hash === '#player') openPlayer(); else go('player'); };
+const card1 = $('p-card'), art1 = $('p-art'), ui1 = $('p-ui'), grab1 = $('p-grab');
+let full = false;
 function drawPlayer() {
   const p = clamp(sheet.v, 0, 1.02), el = $('player'), vis = p > .001;
-  if (vis !== shown) { shown = vis; el.style.visibility = vis ? 'visible' : 'hidden'; el.setAttribute('aria-hidden', !vis); if (vis) { clock(); beat(); } else words(false); }
-  /* Nothing behind a full player is drawn. */
-  const cover = p > .998 && sheet.to === 1 ? 'hidden' : ''; if ($('views').style.visibility !== cover) { $('views').style.visibility = $('dock').style.visibility = $('crown').style.visibility = cover; $('dock').style.display = $('crown').style.display = $('fade').style.display = cover ? 'none' : ''; }
+  if (vis !== shown) { shown = vis; el.style.visibility = vis ? 'visible' : 'hidden'; el.setAttribute('aria-hidden', !vis); if (vis) clock(); else { words(false); hold(250); freshen(); } }
+  /* Fully open, the card hides everything. What lies below keeps its pictures, so nothing has to be drawn when the pull begins. */
+  const all1 = p > .998 && sheet.to === 1; if (all1 !== full) { full = all1; $('dock').style.opacity = $('crown').style.opacity = $('top').style.opacity = full ? '0' : ''; }
   if (!vis) return; if (p > .5) beat();
-  const q = Math.min(1, p), l = X + mx.v, t = vh - inset - my.v - mh.v, r = vw - l - mw.v, b = vh - t - mh.v, sl = l * (1 - q), st = t * (1 - q), size = 1 - (l + r) * (1 - q) / vw;
-  el.style.clipPath = q > .999 ? 'none' : `inset(${st.toFixed(1)}px ${(r * (1 - q)).toFixed(1)}px ${(Math.max(0, b * (1 - q))).toFixed(1)}px ${sl.toFixed(1)}px round ${mix(mh.v / 2, 40, smooth(0, .3, q)) * (q > .94 ? (1 - q) / .06 : 1)}px)`;
-  el.style.opacity = smooth(0, .12, q);
-  /* The poster is one card that grows. The small cover flies onto its own place in it and melts in. */
-  const at2 = q > .999 ? '' : `translate3d(${sl.toFixed(2)}px,${st.toFixed(2)}px,0) scale(${size.toFixed(5)})`; for (const c of el.querySelectorAll('canvas.poster')) c.style.transform = at2;
-  const mk = clamp((mh.v - h) / (HM - h), 0, 1), ms = 30 + 8 * mk, k = wide ? q : smooth(0, .26, q), s0 = ms / artH, s = mix(s0, wide ? 1 : size, k), cut = (artW - artH) / 2 * (1 - k), a = $('p-art');
-  const ax = mix(sl + 8 + 4 * mk - cut * s, wide ? artX : sl, k), ay = mix(st + (mh.v - ms) / 2, wide ? artY : st + artY * size, k), seen = wide ? 1 : 1 - smooth(.24, .5, q);
-  a.style.opacity = seen.toFixed(3); a.style.visibility = seen > .01 ? 'visible' : 'hidden';
-  if (seen > .01) { a.style.transform = `translate3d(${ax.toFixed(2)}px,${ay.toFixed(2)}px,0) scale(${s.toFixed(4)})`; a.style.clipPath = `inset(0 ${Math.max(0, cut).toFixed(1)}px round ${(mix(9, wide ? 22 : 0, k) / s).toFixed(1)}px)`; }
-  for (const id of ['p-ui', 'p-grab']) $(id).style.opacity = smooth(.45, .95, q); $('p-ui').style.transform = q > .999 ? '' : `translateY(${((1 - q) * 70).toFixed(1)}px)`;
+  const q = Math.min(1, p), l = X + mx.v, t = vh - inset - my.v - mh.v, r = vw - l - mw.v, b = vh - t - mh.v, sl = l * (1 - q), st = t * (1 - q), size = 1 - (l + r) * (1 - q) / vw, high = (vh - st - Math.max(0, b * (1 - q))) / size;
+  /* One card: place and size as a whole, its lower end, its corners. */
+  if (q > .9995) { if (put(card1, '_open', true)) { const c = card1.style; c.transform = 'none'; c.height = vh + 'px'; c.borderRadius = '0'; } }
+  else { card1._open = false; const c = card1.style; c.transform = `translate3d(${sl.toFixed(2)}px,${st.toFixed(2)}px,0) scale(${size.toFixed(5)})`; c.height = high.toFixed(1) + 'px'; c.borderRadius = (mix(mh.v / 2, 40, smooth(0, .3, q)) * (q > .94 ? (1 - q) / .06 : 1) / size).toFixed(1) + 'px'; }
+  const o = smooth(0, .12, q).toFixed(3); if (put(el, '_o', o)) el.style.opacity = o;
+  /* The small cover flies onto its own place in the poster and melts in. Everything here is counted inside the card. */
+  const mk = clamp((mh.v - h) / (HM - h), 0, 1), ms = (30 + 8 * mk) / size, k = wide ? q : smooth(0, .26, q), s = mix(ms / artH, 1, k), ax = mix((8 + 4 * mk) / size, wide ? artX : (artW - artH) / 2, k), ay = mix((mh.v - ms * size) / 2 / size, artY, k), seen = wide ? 1 : 1 - smooth(.24, .5, q);
+  show(art1, seen); if (seen > .01) { at(art1, ax, ay, ` scale(${s.toFixed(4)})`); const rr = (mix(9 / size, wide ? 22 : 0, k) / s).toFixed(1); if (put(art1, '_r', rr)) art1.style.borderRadius = rr + 'px'; }
+  const u = smooth(.45, .95, q); show(grab1, u); show(ui1, u); at(ui1, 0, q > .999 ? 0 : (1 - q) * 70);
 }
 { /* Pull up from the mini player, pull down on the big one. Both can be turned around halfway. */
   let id = -1, y0 = 0, x0 = 0, from = 0, on = false, trackY = 0, trackT = 0, vel = 0, open = false;
   const down = (o) => (e) => { if (id >= 0 || e.button || e.target.closest('button,#seek,#p-words')) return; id = e.pointerId; open = o; y0 = trackY = e.clientY; x0 = e.clientX; trackT = e.timeStamp; from = sheet.v; on = false; vel = 0; e.currentTarget.setPointerCapture(id); };
   const move = (e) => {
     if (e.pointerId !== id) return; const dy = e.clientY - y0;
-    if (!on) { if (Math.abs(dy) < 7) return; if (Math.abs(e.clientX - x0) > Math.abs(dy) * 1.3) { id = -1; return; } on = true; y0 = e.clientY; sheet.set(1400, 72); }
+    if (!on) { if (Math.abs(dy) < 7) return; if (Math.abs(e.clientX - x0) > Math.abs(dy) * 1.3) { id = -1; return; } on = pulling = true; y0 = e.clientY; sheet.set(2600, 100); }
     const dt = e.timeStamp - trackT; if (dt > 8) { vel = mix(vel, (e.clientY - trackY) / dt, .6); trackY = e.clientY; trackT = e.timeStamp; }
     sheet.to = clamp(from - (e.clientY - y0) / (vh * .78), 0, 1); wake();
   };
   const end = (e) => {
-    if (e.pointerId !== id) return; id = -1;
+    if (e.pointerId !== id) return; id = -1; pulling = false;
     if (!on) { if (e.type === 'pointerup' && !open) lift(); return; }
     const opens = vel < -.35 || (vel < .35 && sheet.to > (open ? .72 : .3)); sheet.set(300, 31); sheet.s = clamp(-vel * 1000 / (vh * .78), -6, 6); sheet.to = opens ? 1 : 0; wake();
     if (opens && !open) lift(); else if (!opens && open) closePlayer();
@@ -807,8 +811,7 @@ async function usePhoto(f, id) {
 }
 /* A picture shared to VORTX from another app: for the song it was looked up for, or the one that plays. */
 window.__shared = async () => {
-  let b; try { b = await (await fetch('shared?' + Date.now())).blob(); } catch { return; } const w = saved.coverFor, s = cur(), id = w && Date.now() - w.at < 30 * 60e3 ? w.id : ''; delete saved.coverFor; save();
-  if (id) { void usePhoto(b, id); return; }
+  let b; try { b = await (await fetch('shared?' + Date.now())).blob(); } catch { return; } const s = cur();
   ask(`<h3>Use this picture</h3><div class="body">${s ? opt('album-' + s.ak, I.songs, `As the cover of “${esc(s.title)}”`) : ''}${saved.lists.map((u) => opt('list-' + u.id, I.lists, 'For ' + esc(u.name))).join('')}${opt('me', I.me, 'As my photo')}</div>`, (a) => { shut(); void usePhoto(b, a); });
 };
 /* ⋯ on an album or playlist */
@@ -821,7 +824,7 @@ function pageMenu(id) {
 }
 function coverSheet(s) {
   const id = 'album-' + s.ak, own = art.has('look:' + id);
-  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.album || s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${shell ? opt('find', I.search, 'Find it online') : ''}${opt('photo', I.image, 'Choose a photo')}${shell?.web ? opt('web', I.explore, 'Pick one from the web<small>Opens a picture search. Share the picture you like to VORTX</small>') : ''}${own ? opt('plain', I.cross, 'Remove my photo') : ''}</div>`, (a) => { shut(); if (a === 'photo') { photoFor = id; $('photo').click(); } if (a === 'find') findCover(s.ak); if (a === 'web') { saved.coverFor = { id, at: Date.now() }; save(); const w = wanted(albums.get(s.ak)); shell.web(`${w.al || w.t} ${w.a} album cover`); } if (a === 'plain') { art.delete('look:' + id); void DB.run('art', 'readwrite', (x) => x.delete('look:' + id)).catch(() => {}); newCover(s.ak, true); } });
+  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.album || s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${shell ? opt('find', I.search, 'Find it online') : ''}${opt('photo', I.image, 'Choose a photo')}${shell?.pick ? opt('mine', I.explore, 'Pick it myself<small>Tap the right cover from many music shops</small>') : ''}${own ? opt('plain', I.cross, 'Remove my photo') : ''}</div>`, (a) => { shut(); if (a === 'photo') { photoFor = id; $('photo').click(); } if (a === 'find') findCover(s.ak); if (a === 'mine') pickCovers(s.ak); if (a === 'plain') { art.delete('look:' + id); void DB.run('art', 'readwrite', (x) => x.delete('look:' + id)).catch(() => {}); newCover(s.ak, true); } });
 }
 
 /* ---------- Settings ---------- */
@@ -831,21 +834,22 @@ function settings() {
   const own = [...songs.values()].filter((s) => !s.sample).length;
   ask(`<h3>Settings</h3><div class="body">${profile()}${shell ? `<div class="set">${updateRow()}</div>` : ''}
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
-    <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) : ''}</div>
+    <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) + link('lack', I.explore, 'Pick missing covers', '', `<span id="cm">${lackNews()}</span>`) : ''}</div>
     <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
-    <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${shell ? sw1('fast', 'Fastest screen rate', 'Turns itself off when 60 looks smoother on this phone') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
+    <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
-    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB.' : ''}</div></div>`, (a) => {
+    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search.' : ''}</div></div>`, (a) => {
     if (a === 'add') { shut(); $('files').click(); }
     if (a === 'me') { photoFor = 'me'; $('photo').click(); }
     if (a === 'look') { shell.forget(); shut(); wantCovers(true); toast('Looking for covers'); }
+    if (a === 'lack') { shut(); pickCovers(); }
     if (a === 'scan') { shut(); scan(true); }
     if (a === 'unhide') { saved.hide = []; save(); shut(); refresh(); toast('All songs are back'); }
     if (a === 'update') { if (update.kind === 'new' || update.kind === 'ready') install(); else if (update.kind !== 'busy') void check(); }
     if (a === 'wipe') ask(`<h3>Remove all ${own} songs from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 files stay on your phone. Playlists lose these songs.</div>${opt('yes', I.bin, 'Remove all')}${opt('no', I.back, 'Keep them')}</div>`, (x) => { shut(); if (x === 'yes') void remove([...songs.values()].filter((s) => !s.sample).map((s) => s.id)); });
   });
-  $('sheet').dataset.is = 'settings';
-  const done = { light: (v) => { Glass.light = v; paned = false; for (const k in G) G[k].rest(false); pane.hide(); mistNow(); crownPane(!!page); wake(); }, fps: meter, samples: refresh, online: netRules, mobile: netRules, fast: (v) => shell?.rate?.(v ? 120 : 60), real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
+  $('sheet').dataset.is = 'settings'; countLacking();
+  const done = { light: (v) => { Glass.light = v; paned = false; for (const k in G) G[k].rest(false); pane.hide(); mistNow(); crownPane(!!page); wake(); }, fps: meter, samples: refresh, online: netRules, mobile: netRules, real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
   for (const t of $('sheet').querySelectorAll('.tg')) { const k = t.dataset.key; Motion.toggle(t, !!saved[k], (v) => { saved[k] = v; save(); tickle(8); done[k]?.(v); }); t.parentNode.addEventListener('click', (e) => { if (!t.contains(e.target)) live.get(t).flip(); }); t.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); live.get(t).flip(); } }); }
   Motion.slider($('tinted'), { value: saved.tinted, input: (v) => tint(v), up: (v) => { saved.tinted = +v.toFixed(3); save(); } });
 }
@@ -857,7 +861,9 @@ let update = { kind: 'idle' };
 const say = (kind, more = {}) => { update = { ...update, ...more, kind }; { const b = $('sheet').dataset.is === 'settings' && $('sheet').querySelector('[data-do=update]'); if (b) b.outerHTML = updateRow(); } const n = document.querySelector('.news-slot'); if (n) n.innerHTML = newsInner(); };
 const updateRow = () => { const u = update, small = { idle: 'Tap to check for updates', checking: 'Checking', now: 'You have the newest version', new: esc((u.notes || []).join('. ') || 'A new version is ready'), busy: esc(u.text || 'Downloading'), ready: 'Downloaded. Tap to install', error: esc(u.text || '') }[u.kind];
   return `<button data-do="update">${I.down}<div class="x">${u.kind === 'new' || u.kind === 'ready' ? `Update to version ${esc(u.version)}` : `Version ${esc(shell.version())}`}<small>${small}</small>${u.kind === 'busy' ? `<div class="bar"><i style="width:${u.percent || 0}%"></i></div>` : ''}</div></button>`; };
-const newsInner = () => shell && (update.kind === 'new' || update.kind === 'busy' || update.kind === 'ready') ? `<button class="news" data-act="update">${I.down}<div><b>${update.kind === 'busy' ? esc(update.text || 'Downloading') : `VORTX ${esc(update.version)} is here`}</b><span>${update.kind === 'busy' ? `${update.percent || 0} %` : 'Tap to update'}</span></div></button>` : '';
+const newsInner = () => shell && (update.kind === 'new' || update.kind === 'busy' || update.kind === 'ready') ? `<button class="news" data-act="update">${I.down}<div><b>${update.kind === 'busy' ? esc(update.text || 'Downloading') : `VORTX ${esc(update.version)} is here`}</b><span>${update.kind === 'busy' ? `${update.percent || 0} %` : 'Tap to update'}</span></div></button>` : lackCard();
+/* When the search is over and some songs still have no cover, Home says so once. */
+const lackCard = () => shell && lacking > 0 && lacking !== saved.lackSeen ? `<button class="news" data-act="lack">${I.image}<div><b>${many(lacking, 'album')} without a cover</b><span>Tap to pick them. One tap for each</span></div></button>` : '';
 const news = () => `<div class="news-slot">${newsInner()}</div>`;
 /* The newest version lies in the project itself, in the branch "updates": a small note (latest.json) and the APK. */
 async function check(quiet) {
@@ -886,13 +892,28 @@ window.__update = (kind, detail) => {
 const tidy = (t) => String(t || '').replace(/_/g, ' ').replace(/\b(?:www\.)?[\w-]+\.(?:com|in|net|org|co|info|me|pk|cc|fm|mobi|guru|site|xyz|se|to)\b/gi, ' ')
   .replace(/[([{][^)\]}]*\b(?:official|video|audio|lyrics?|lyrical|kbps|full song|hd|hq|4k|remaster(?:ed)?|visuali[sz]er|explicit|clean|prod|feat|ft|with|from|mp3|slowed|reverb|lo-?fi|bass boosted|title track|original)\b[^)\]}]*[)\]}]/gi, ' ')
   .replace(/\b\d{2,3}\s*kbps\b/gi, ' ').replace(/\s(?:feat|ft)\.?\s.+$/i, ' ').replace(/\s*[|｜].*$/, '').replace(/\s-\s(?:official|lyric|full|audio|video|single|remaster).*$/i, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-–.]+|[\s\-–.]+$/g, '');
-const leader = (a) => /^unknown artist$/i.test(a) ? '' : tidy(a).split(/\s*(?:,|;|\/|&|\bx\b|\bvs\.?\b|\bfeat\.?|\bft\.?)\s*/i)[0].trim();
-/* "Kesariya - Brahmastra" and "Kesariya (From "Brahmastra")" also name the film, which is the album. */
-const wanted = (a) => { const s = a.songs[0], cut = tidy(s.title).split(/\s+-\s+/), from = /\bfrom\s+["“'‘]?([^"”'’)\]]+)/i.exec(s.title) || (cut[1] && [0, cut[1]]); return { k: a.key, ids: a.songs.map((x) => x.id), t: cut[0] || s.title, a: leader(s.albumArtist && !/various/i.test(s.albumArtist) ? s.albumArtist : s.artist), al: tidy(s.album || from?.[1] || '').replace(/\s*[([].*$/, ''), d: Math.round(s.dur || 0) }; };
+/* Channels and record companies that download sites and converters write where the artist belongs. */
+const LABEL = /^(?:<?unknown(?: artist)?>?|various(?: artists)?|t-? ?series.*|zee music.*|sony ?music.*|saregama.*|tips(?: official| music| films)?|yrf|speed records|eros now.*|.*vevo|ultra (?:music|bollywood).*|venus(?: music)?|shemaroo.*|aditya music.*|lahari.*|think music.*|universal music.*|desi music factory|white hill.*|geet mp3|jass records|humble music|play dmf|goldmines.*|panorama music|times music.*|worldwide records.*|admin|artist)$/i;
+const people = (a) => { const w = tidy(String(a || '').replace(/\s+-\s+topic$/i, '')), l = w.split(/\s*(?:,|;|\/|&|\+|\bx\b|\bvs\.?(?=\s)|\bfeat\.?(?=\s)|\bft\.?(?=\s)|\band\b)\s*/i); return [l[0], ...(l.length === 2 && w.split(' ').length < 6 ? [w] : []), ...l.slice(1)].map((x) => x.trim()).filter((x) => x.length > 1 && x.length < 40 && !LABEL.test(x)); };
+const raw = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), each = (l) => { const had = new Set(); return l.filter((x) => { const b = raw(x); return b && !had.has(b) && had.add(b); }); };
+/* What to look for: every name the song may go by and everyone who may have made it, the surest first. Titles from video sites
+   carry the film and the singers: "Kesariya - Brahmastra | Ranbir | Pritam | Arijit Singh". */
+const wanted = (a) => {
+  const s = a.songs[0], segs = String(s.title).split(/\s*[|｜]\s*|\s+[-–—]\s+/).map((x) => tidy(x)).filter((x) => x && x.length < 70), film = /\b(?:from|movie|film)\s+["“'‘]?([^"”'’)\]|]+)/i.exec(s.title)?.[1], feat = /\b(?:feat|ft)\.?\s+([^)\]|]+)/i.exec(s.title)?.[1], known = each([...people(s.albumArtist), ...people(s.artist)]);
+  const swapped = segs.length > 1 && known.some((x) => raw(x) === raw(segs[0])), t = (swapped ? segs[1] : segs[0]) || tidy(s.title) || s.title, others = segs.filter((x) => x !== t);
+  return { k: a.key, ids: a.songs.map((x) => x.id), t, a: known[0] || '', al: tidy(s.album || film || '').replace(/\s*[([].*$/, '') || (known.length && others[0] && !known.some((x) => raw(x) === raw(others[0])) ? others[0] : ''), d: Math.round(s.dur || 0),
+    as: each([...known, ...people(feat), ...others.flatMap(people), ...(known.length ? [] : segs.slice(0, 1))]).slice(0, 8), ts: each([t, ...(known.length ? [] : segs.slice(1, 2)), ...a.songs.slice(1, 3).map((x) => tidy(x.title))]).slice(0, 4) };
+};
 let found2 = [0, 0, 0]; const coverNews = () => found2[1] ? `${found2[2] ? 'Looking: ' : ''}${found2[0]} of ${found2[1]} checked, ${found2[3] || 0} new` : 'One after the other, newest first';
-window.__covers = (did, of, on, fresh) => { found2 = [did, of, on, fresh]; const e = $('cv'); if (e) e.textContent = coverNews(); };
-function wantCovers() { if (!shell?.covers || !saved.online || !all.length) return; shell.covers(JSON.stringify([...albums.values()].sort((a, b) => b.added - a.added).map(wanted))); }
+window.__covers = (did, of, on, fresh) => { found2 = [did, of, on, fresh]; const e = $('cv'); if (e) e.textContent = coverNews(); if (!on) countLacking(); };
+function wantCovers() { if (!shell?.covers || !saved.online || !all.length) return; shell.covers(allWanted()); }
 function findCover(k, quiet) { const a = albums.get(k); if (!a) return; if (!shell?.cover) { if (!quiet) toast('Covers are looked up in the Android app'); return; } if (!quiet) toast('Looking for a sharper cover', true); shell.cover(JSON.stringify(wanted(a)), !quiet); }
+/* Every album without a real cover, one after the other: the person taps the right one and the next comes up. */
+const allWanted = () => JSON.stringify([...albums.values()].sort((a, b) => b.added - a.added).map(wanted));
+function pickCovers(k) { if (!shell?.pick) { toast('Covers are picked in the Android app'); return; } if (!navigator.onLine) { toast('No internet right now'); return; } saved.lackSeen = lacking; save(); const a = k && albums.get(k); shell.pick(a ? JSON.stringify([wanted(a)]) : allWanted(), !a); }
+let lacking = -1; window.__missing = (n) => { lacking = n; const e = $('cm'), s = document.querySelector('.news-slot'); if (e) e.textContent = lackNews(); if (s) s.innerHTML = newsInner(); };
+const countLacking = () => { if (shell?.missing && all.length) shell.missing(allWanted()); };
+const lackNews = () => lacking < 0 ? 'Go through them one by one' : lacking ? `${many(lacking, 'album')} left. Tap the right cover, next one comes` : 'Every song has a cover';
 /* A cover changed: show it everywhere it is on the screen. */
 function newCover(k) {
   for (const n of [k, 'look:album-' + k]) { const a = art.get(n); if (a) a.pal = null; }
@@ -902,16 +923,23 @@ function newCover(k) {
 }
 window.__cover = (k, what, asked) => {
   if (what === 'new') { const id = albums.get(k)?.songs[0].id.slice(2); if (id) { const v = Date.now().toString(36); art.set(k, { full: `art/${id}?big&${v}`, thumb: `art/${id}?${v}` }); newCover(k); } }
-  if (asked) toast({ new: 'New cover', none: 'Not found online. Hold the song, Change the cover, Pick one from the web', offline: 'No internet right now', good: 'This cover is already sharp' }[what] || 'Done');
+  if (asked) toast({ new: 'New cover', none: 'Not found by name. Tap “Pick it myself” to choose one', offline: 'No internet right now', good: 'This cover is already sharp' }[what] || 'Done');
 };
 
 /* ---------- Songs on the phone ---------- */
 let access = shell ? shell.access() : 'yes', scanning = false, loud = false;
 const PLACES = /^(downloads?|music|audio|songs?|media|documents|whatsapp audio|telegram|bluetooth|0|<unknown>|)$/i;
+/* Files without an album get the name of their folder from the phone, and download sites write their own name there. Such songs
+   have nothing to do with each other: each one is on its own and gets its own cover. */
+function loners(list) {
+  const by = new Map(), out = new Set(); for (const m of list) { let g = by.get(m.albumId); if (!g) by.set(m.albumId, g = { name: m.album, folder: m.folder, who: new Set(), numbered: false }); g.who.add(m.artist); g.numbered ||= m.track > 0; if (m.albumArtist) g.head = true; }
+  for (const [id, g] of by) if (PLACES.test(g.name) || !tidy(g.name) || LABEL.test(g.name) || (/^(?:hindi|punjabi|english|bollywood|new|old|best|top|my|all|love|sad|party|romantic|telugu|tamil|haryanvi|bhojpuri)\b.*\b(?:songs?|mp3|music|hits|mix|playlist|collection)\b/i.test(g.name) && !g.head) || (g.name === g.folder && !g.numbered && !g.head && g.who.size > 2)) out.add(id);
+  return out;
+}
 function phoneSongs(list) {
-  songs.clear();
+  songs.clear(); const alone = loners(list);
   for (const m of list) {
-    let title = m.title, artist = /^<unknown>$/i.test(m.artist) ? '' : m.artist, album = PLACES.test(m.album) || (m.album === m.folder && !artist) ? '' : m.album;
+    let title = m.title, artist = /^<unknown>$/i.test(m.artist) ? '' : m.artist, album = alone.has(m.albumId) || (m.album === m.folder && !artist) ? '' : m.album;
     if (!artist) { const c = title.replace(/_/g, ' ').replace(/^\d{1,3}[\s.\-]+(?=\D)/, '').split(/\s+-\s+/); if (c.length > 1) { artist = c.shift().trim(); title = c.join(' - ').trim(); } else title = c[0].trim() || title; }
     const id = 'm-' + m.id, ak = album ? 'a' + m.albumId : 's' + m.id;
     songs.set(id, { id, title, artist: artist || 'Unknown artist', album, albumArtist: m.albumArtist || '', genre: m.genre || '', year: m.year || '', track: m.track % 1000, disc: Math.floor(m.track / 1000) || 1, dur: m.dur, kbps: m.kbps, fmt: m.fmt, ak, added: m.added });
@@ -929,6 +957,7 @@ window.__access = (yes) => { access = yes ? 'yes' : 'no'; if (yes) { scanning = 
 /* The phone's back button. */
 window.__back = () => { if (document.body.classList.contains('sheeted')) shut(); else if (sheet.to) closePlayer(); else if (page) back(); else if (tab === 4 && $('q').value) $('clear').click(); else if (tab) go('home'); else return false; return true; };
 window.__shown = () => { if (access !== 'yes' && shell.access() === 'yes') window.__access(true); if (Date.now() - (saved.checked || 0) > 20 * 60e3) void check(true); };
+window.__toast = (t) => toast(t);
 let toastJob = 0; function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastJob); if (!stay) toastJob = setTimeout(() => $('toast').classList.remove('on'), 2200); }
 function fav(id) { saved.favs = isFav(id) ? saved.favs.filter((x) => x !== id) : [id, ...saved.favs]; save(); buttons(); toast(isFav(id) ? 'Added to favourites' : 'Removed from favourites'); stale.add('home'); if (page === 'list-favs') void openPage(page, true); }
 
@@ -945,7 +974,7 @@ async function add(files) {
       const t = await Tags.read(f), dur = t.dur || await measure(f); if (!dur) { bad++; continue; }
       const id = 'u-' + slug(`${t.title}|${t.artist}|${f.size}`); if (songs.has(id)) { twice++; continue; }
       const artist = t.artist || 'Unknown artist', ak = 'u' + slug(`${t.album || t.title}|${t.albumArtist || (t.album ? '' : artist)}`);
-      if (!art.has(ak) || (t.pic && art.get(ak).made)) { let big = t.pic ? new Blob([t.pic.data], { type: t.pic.mime }) : null, thumb; try { if (big) { thumb = await shrink(big, 300); if (big.size > 900000) big = await shrink(big, 1200); } } catch { big = null; } const made = !big; if (!big) { big = await madeUp((t.album || t.title) + artist); thumb = await shrink(big, 300); } art.set(ak, { full: URL.createObjectURL(big), thumb: URL.createObjectURL(thumb), made }); await DB.run('art', 'readwrite', (s) => s.put({ full: big, thumb, made }, ak)).catch(() => {}); }
+      if (!art.has(ak) || (t.pic && art.get(ak).made)) { let big = t.pic ? new Blob([t.pic.data], { type: t.pic.mime }) : null, thumb; try { if (big) { thumb = await shrink(big, 300); if (big.size > 900000) big = await shrink(big, 1200); } } catch { big = null; } const made = !big; if (!big) { big = await madeUp(t.album || t.title, artist); thumb = await shrink(big, 300); } art.set(ak, { full: URL.createObjectURL(big), thumb: URL.createObjectURL(thumb), made }); await DB.run('art', 'readwrite', (s) => s.put({ full: big, thumb, made }, ak)).catch(() => {}); }
       const s = { id, title: t.title, artist, album: t.album || '', albumArtist: t.albumArtist || '', genre: t.genre || '', year: t.year, track: t.track, disc: t.disc, dur, kbps: t.kbps || 0, ak, added: stamp - i }; songs.set(id, s); loose.set(id, f); n++;
       try { await DB.run(['songs', 'files'], 'readwrite', (a, b) => { a.put(s, id); b.put(new Blob([f], { type: f.type || 'audio/mpeg' }), id); }); loose.delete(id); } catch { full = true; }
     } catch (e) { console.warn('Could not add', f.name, e); bad++; }
@@ -967,7 +996,7 @@ const acts = {
   kind: () => { const s = cur(); if (!s) return; $('p-kind').innerHTML = kind(s, true, true); setTimeout(() => { if (cur() === s) $('p-kind').innerHTML = kind(s, true); }, 2600); },
   'song-menu': (b) => { const s = songs.get(b.dataset.id) || cur(); if (s) songMenu(s); }, 'go-album': () => { const s = cur(); if (s) toAlbum(s); },
   words: () => words(!document.body.classList.contains('words')), output: () => shell?.output ? shell.output() : toast('Speakers and headphones open here in the Android app'),
-  update: () => install(), covers: () => { const g = group(page); for (const k of [...new Set(g.songs.map((s) => s.ak))].slice(0, shell ? 40 : 1)) findCover(k); },
+  update: () => install(), lack: () => pickCovers(), covers: () => { const g = group(page); for (const k of [...new Set(g.songs.map((s) => s.ak))].slice(0, shell ? 40 : 1)) findCover(k); },
   shuffle: (quiet) => { saved.shuffle = !saved.shuffle; const now = queue[pos]; if (now) { if (saved.shuffle) { order = [...queue]; queue = [now, ...mixUp(queue.filter((x, i) => i !== pos))]; pos = 0; } else { queue = order.includes(now) ? [...order] : queue; pos = queue.indexOf(now); } } remember(); save(); buttons(); if (quiet !== true) toast(saved.shuffle ? 'Shuffle is on' : 'Shuffle is off'); },
   'fav-all': () => { const g = group(page), on = g.songs.every((s) => isFav(s.id)); saved.favs = on ? saved.favs.filter((x) => !g.songs.some((s) => s.id === x)) : [...new Set([...g.songs.map((s) => s.id), ...saved.favs])]; save(); buttons(); toast(on ? 'Removed from favourites' : 'Added to favourites'); stale.add('home'); void openPage(page, true); },
   'queue-all': () => { const ids = group(page).songs.map((s) => s.id); if (!cur()) playList(ids); else { queue.push(...ids); remember(); buttons(); toast(`${many(ids.length, 'song')} will play later`); } },
@@ -1006,12 +1035,12 @@ function fit() {
   if (wide) { artW = artH = Math.round(Math.min(vh - 90, vw * .44)); artX = Math.round(vw * .05); artY = Math.round((vh - artH) / 2); }
   $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = wide ? artX + artW + 16 + 'px' : ''; $('p-small').style.left = wide ? artX + artW + 40 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
   mistNow(); pane.key = cpane.key = ''; if (page) crownPane(true); if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); }
-  const a = $('p-art').style; a.width = artW + 'px'; a.height = artH + 'px'; layout(true);
+  const a = $('p-art').style; a.width = a.height = artH + 'px'; $('p-in').style.width = vw + 'px'; $('p-in').style.height = vh + 'px'; card1._open = false; layout(true);
   if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { TABS.forEach((t) => stale.add(t[0])); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); if (timed) { measure2(); set3(true); } }
 }
 /* The keyboard changes the height too. That is no reason to draw the posters again. */
 addEventListener('resize', () => { if (document.activeElement?.matches('input,textarea') && innerWidth === vw) { vh = innerHeight; layout(true); } else fit(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); else { wake(); beat(); } }); addEventListener('pagehide', () => remember());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { remember(); saveNow(); } else { wake(); beat(); } }); addEventListener('pagehide', () => { remember(); saveNow(); });
 const setUp = () => { if (!all.length) { queue = []; pos = -1; return; } const l = saved.last, ok = l && (l.queue || []).filter((id) => songs.has(id)); if (ok?.length && ok.includes(l.id)) { queue = ok; pos = ok.indexOf(l.id); } else { queue = all.map((s) => s.id); pos = 0; saved.last = null; } order = [...queue]; if (cur()) { void face(cur()); } };
 async function keepsakes() {
   const [keys, arts] = await Promise.all([DB.run('art', 'readonly', (s) => s.getAllKeys()), DB.run('art', 'readonly', (s) => s.getAll())]);
@@ -1032,7 +1061,7 @@ async function boot() {
     if (list.length || looks) { myPhoto(); refresh(); layout(true); }
   } catch (e) { console.warn('Nothing can be kept on this device', e); }
   if (first && first !== 'home') { if (TABS.some((t) => t[0] === first)) go(first); else if (first !== 'player' && (SUBS[first] || group(first))) { trail = ['home', first]; route(first); } else go('home'); }
-  meter(); freshen(); if (shell && !saved.fast) shell.rate?.(60); document.documentElement.dataset.ready = '1'; shell?.ready();
+  meter(); freshen(); document.documentElement.dataset.ready = '1'; shell?.ready();
 }
 void boot();
 }

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Pick a cover</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#121214;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head><body><script>
+/* Shows COV (covers.musichoarders.xyz) with the search running. The cover the person taps there comes back as a message. */
+{
+const COV = 'https://covers.musichoarders.xyz', q = new URLSearchParams(location.search), f = document.createElement('iframe');
+f.src = COV + '/?' + new URLSearchParams({ artist: q.get('artist') || '', album: q.get('album') || '', country: 'in', theme: 'dark', 'remote.port': 'browser', 'remote.agent': 'VORTX/1.4', 'remote.text': 'Tap a cover to use it in VORTX' });
+document.body.append(f);
+/* COV sends {type:'pick', bigCoverUrl, smallCoverUrl}, as text. Nothing else is listened to. */
+addEventListener('message', (e) => {
+  if (e.origin !== COV) return; let d = e.data; if (typeof d === 'string') try { d = JSON.parse(d); } catch { return; }
+  const big = d?.type === 'pick' && (d.bigCoverUrl || d.smallCoverUrl); if (big) location.href = 'https://pick.invalid/?' + new URLSearchParams({ u: big, s: d.smallCoverUrl || '' });
+});
+}
+</script></body></html>

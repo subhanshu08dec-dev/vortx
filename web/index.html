@@ -17,7 +17,7 @@
 @property --deep{syntax:'<color>';inherits:true;initial-value:#1b1d33}
 @property --ink{syntax:'<color>';inherits:true;initial-value:#f0f1ff}
 /* --u is one point of a 360 wide phone. Every size on the big pages is made of it. */
-:root{color-scheme:dark;--u:clamp(.86px,calc(100vw/360),1.18px);--bg:#000;--acc:#fa2d48;--text:#f7f6f8;--soft:#9d9ba5;--line:#ffffff14;--sat:0px;--sab:0px;--safe-b:max(env(safe-area-inset-bottom,0px),var(--sab));--safe-t:max(env(safe-area-inset-top,0px),var(--sat));--clear:.30;transition:--tint .8s,--deep .8s,--ink .8s}
+:root{color-scheme:dark;--u:clamp(.86px,calc(100vw/360),1.18px);--bg:#000;--acc:#fa2d48;--text:#f7f6f8;--soft:#9d9ba5;--line:#ffffff14;--sat:0px;--sab:0px;--safe-b:max(env(safe-area-inset-bottom,0px),var(--sab));--safe-t:max(env(safe-area-inset-top,0px),var(--sat));--clear:.30;}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{margin:0;touch-action:pan-x pan-y;background:var(--bg);color:var(--text);font:400 16px/1.3 Inter,'Noto Sans Devanagari',system-ui,sans-serif;letter-spacing:-.008em;user-select:none;-webkit-user-select:none}
@@ -182,7 +182,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 /* Glass: dark, soft inside, bending at the edge, with a hair of light around it. */
 .glass{position:absolute;border-radius:999px;box-shadow:0 8px 26px #00000052;overflow:clip}
 .glass::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 .7px #ffffff1a,inset 0 1px 1.500px #ffffff1c,inset 0 -1px 1.500px #ffffff1f}
-.glass::before{content:'';position:absolute;inset:0;border-radius:inherit;background:rgb(9 9 10/calc(.42 + (var(--clear) - .30)*.9));pointer-events:none}
+.glass::before{content:'';position:absolute;inset:0;border-radius:inherit;background:rgb(9 9 10/calc(.50 + (var(--clear) - .30)*.9));pointer-events:none}
 #crown{position:fixed;z-index:5;inset:calc(10px + var(--safe-t)) 0 auto;height:0}
 #crown button{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;z-index:1}
 #crown svg{width:21px;height:21px}
@@ -192,7 +192,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 #dock{position:fixed;z-index:6;left:0;bottom:max(16px,calc(7px + var(--safe-b)));width:0;height:0}
 #dock>*{position:absolute;left:0;bottom:0}
 #ink{height:68px;pointer-events:none;overflow:visible;transform-origin:0 0}
-#ink .veil{position:absolute;inset:0;border-radius:34px;overflow:hidden}#glow{position:absolute;left:0;top:0;width:200%;height:200%;opacity:0;will-change:transform;background:radial-gradient(circle 210px at 50% 50%,#ffffff59,#ffffff2b 40%,#ffffff14 100%)}
+#ink .veil{position:absolute;inset:0;border-radius:34px;overflow:hidden}#glow{position:absolute;left:-60%;top:0;width:220%;height:100%;opacity:0;will-change:transform,opacity;background:radial-gradient(circle 210px at 50% 50%,#ffffff59,#ffffff2b 40%,#ffffff14 100%)}
 .cells{position:absolute;inset:0 4px;display:flex}
 .cells>*{flex:1;position:relative;color:#dedede}
 .cells span{position:absolute;left:-6px;right:-6px;top:44.500px;text-align:center;font-size:10px;font-weight:600;letter-spacing:.018em;line-height:13px}
@@ -208,7 +208,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 .light-glass #lens{background:#ffffff1f}
 #dock>*{will-change:transform}#pane,#cpane{visibility:hidden;pointer-events:none}#cpane{position:absolute;left:0;top:0}
 #hit{height:68px;display:flex;padding-inline:4px;touch-action:none}#hit button{flex:1;border-radius:26px;touch-action:none}
-#solo{width:46px;height:46px;display:grid;place-items:center;color:var(--acc);border-radius:50%}#solo svg{width:auto;height:22px}
+#solo{width:46px;height:46px;display:grid;place-items:center;color:var(--acc);border-radius:50%}#solo svg,#side svg{overflow:visible}#solo svg{width:25.400px;height:22.500px}
 #side{color:#fff}#side label{position:absolute;inset:0;display:flex;align-items:center;gap:11px;padding-left:13px}
 #side svg{width:20px;height:20px;flex:none}
 #q{flex:1;height:100%;background:none;border:0;outline:0;color:#fff;font:500 16px Inter,system-ui,sans-serif;padding:0;user-select:text;-webkit-user-select:text}#q::placeholder{color:#ffffffa8}#q::-webkit-search-cancel-button{display:none}
@@ -242,12 +242,16 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 
 <style>
 /* ---------- The player ---------- */
-#player{position:fixed;inset:0;z-index:8;visibility:hidden;background:var(--pl);color:var(--ink);touch-action:none;overflow:hidden;contain:strict;--pl:#222;transition:background-color .7s}
-#player .poster{height:100%;opacity:0;transform-origin:0 0;transition:opacity .7s}#player .poster.on{opacity:1}
-#p-art{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#player{position:fixed;inset:0;z-index:8;visibility:hidden;color:var(--ink);touch-action:none;contain:strict;--pl:#222}
+/* The player is one card. While it moves, only its place, its size and its round corners change: things the graphics chip
+   does by itself. Nothing on it is drawn again. */
+#p-card{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;transform-origin:0 0;will-change:transform;contain:strict}
+#p-in{position:absolute;left:0;top:0;width:100vw;height:100vh;background:var(--pl)}
+#player .poster{height:100%;opacity:0;transition:opacity .7s;will-change:opacity}#player .poster.on{opacity:1}
+#p-art{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform,opacity;overflow:hidden}
 #p-art img{width:100%;height:100%;object-fit:cover;object-position:50% 35%}
-#p-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 calc(var(--u)*29) calc(var(--safe-b) + var(--u)*20);max-width:calc(var(--u)*440);margin-inline:auto}
-#p-grab{position:absolute;top:calc(var(--safe-t) + var(--u)*4);left:50%;translate:-50%;width:calc(var(--u)*130);height:calc(var(--u)*34);display:grid;place-items:center;z-index:2}#p-grab::before{content:'';width:calc(var(--u)*53);height:calc(var(--u)*4.500);border-radius:3px;background:color-mix(in oklab,var(--ink) 62%,transparent)}
+#p-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 calc(var(--u)*29) calc(var(--safe-b) + var(--u)*20);max-width:calc(var(--u)*440);margin-inline:auto;will-change:transform,opacity}
+#p-grab{will-change:opacity;position:absolute;top:calc(var(--safe-t) + var(--u)*4);left:50%;translate:-50%;width:calc(var(--u)*130);height:calc(var(--u)*34);display:grid;place-items:center;z-index:2}#p-grab::before{content:'';width:calc(var(--u)*53);height:calc(var(--u)*4.500);border-radius:3px;background:color-mix(in oklab,var(--ink) 62%,transparent)}
 .p-head{display:flex;align-items:center;gap:calc(var(--u)*14)}.p-head>div{flex:1}
 #p-title{font-size:calc(var(--u)*18);font-weight:600;letter-spacing:-.018em;line-height:1.36}
 #p-artist{font-size:calc(var(--u)*18);font-weight:400;letter-spacing:-.016em;line-height:1.36;opacity:.82;display:block;max-width:100%;text-align:start}
@@ -290,7 +294,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
 /* Left alone, the buttons step back and the words get the whole screen. A touch brings them back. */
 .quiet #p-ui>*{opacity:0;transform:translateY(46px);pointer-events:none}.quiet #p-small{opacity:0;transform:translateY(-40px);pointer-events:none}
 </style>
-<section id="player" aria-label="Player" aria-hidden="true">
+<section id="player" aria-label="Player" aria-hidden="true"><div id="p-card"><div id="p-in">
   <canvas class="poster on"></canvas><canvas class="poster"></canvas>
   <div id="p-art"><img alt="" id="p-img"></div>
   <button id="p-grab" data-act="close" aria-label="Close player"></button>
@@ -304,7 +308,7 @@ h2 svg{width:15px;height:15px;opacity:.55;margin-top:2px}
     <div class="p-ctl"><button data-act="prev" aria-label="Previous song" id="p-prev"></button><button id="p-play" data-act="toggle" aria-label="Play"></button><button data-act="next" aria-label="Next song" id="p-next"></button></div>
     <div class="p-foot"><button data-act="words" id="p-lyrics" aria-label="Lyrics" aria-pressed="false"></button><button data-act="output" id="p-output" aria-label="Where the sound plays"></button><button data-act="shuffle" id="p-shuffle" aria-label="Shuffle" aria-pressed="false"></button><button data-act="queue" id="p-queue" aria-label="Up next"></button></div>
   </div>
-</section>
+</div></div></section>
 
 <style>
 #scrim{position:fixed;inset:0;background:#0008;z-index:9;opacity:0;pointer-events:none;transition:opacity .3s}

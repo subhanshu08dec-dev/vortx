@@ -45,6 +45,8 @@ import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Shows the pages that come with the app, from a private https address. */
@@ -99,6 +101,7 @@ public class Main extends Activity {
     for (Display.Mode x : d.getSupportedModes()) if (x.getPhysicalWidth() == m.getPhysicalWidth() && x.getRefreshRate() < most + 1 && (x.getRefreshRate() > best.getRefreshRate() || best.getRefreshRate() > most + 1)) best = x;
     WindowManager.LayoutParams a = getWindow().getAttributes();
     a.preferredDisplayModeId = best.getModeId();
+    a.preferredRefreshRate = best.getRefreshRate(); // some phones only listen to this one
     getWindow().setAttributes(a);
   }
 
@@ -113,6 +116,7 @@ public class Main extends Activity {
     s.setTextZoom(100); s.setSupportZoom(false);
     ready = false;
     web.addJavascriptInterface(new Shell(), "Shell");
+    web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
     root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -137,7 +141,11 @@ public class Main extends Activity {
   private String safe() { float d = getResources().getDisplayMetrics().density; return Math.round(top / d) + "," + Math.round(bottom / d); }
   private void insets() { js("window.__safe&&window.__safe('" + safe() + "')"); }
   private void js(String code) { if (web != null) web.evaluateJavascript(code, null); }
-  private void back() { if (web == null) { moveTaskToBack(true); return; } web.evaluateJavascript("!!(window.__back&&window.__back())", (did) -> { if (!"true".equals(did)) moveTaskToBack(true); }); }
+  Picker picker;
+  int top() { return top; }
+  int bottom() { return bottom; }
+  void toast(String s) { js("window.__toast&&window.__toast(" + JSONObject.quote(s) + ")"); }
+  private void back() { if (picker != null) { picker.back(); return; } if (web == null) { moveTaskToBack(true); return; } web.evaluateJavascript("!!(window.__back&&window.__back())", (did) -> { if (!"true".equals(did)) moveTaskToBack(true); }); }
   @SuppressLint("GestureBackNavigation") @Override public void onBackPressed() { back(); }
   /** A phone stays upright, a tablet turns freely. */
   private void turn() {
@@ -289,9 +297,11 @@ public class Main extends Activity {
     @JavascriptInterface public void state() { Player.run(Player::tell); }
     @JavascriptInterface public String heard() { return Player.heard(); }
     @JavascriptInterface public void tick() { Vibrator v = getSystemService(Vibrator.class); if (v != null && v.hasVibrator()) v.vibrate(Build.VERSION.SDK_INT >= 29 ? VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK) : VibrationEffect.createOneShot(8, 60)); }
+    /** The person goes through the albums and taps the covers. */
+    @JavascriptInterface public void pick(String list, boolean bare) { runOnUiThread(() -> { if (picker == null) Picker.open(Main.this, list, bare); }); }
+    /** How many albums have no cover at all. The answer comes later. */
+    @JavascriptInterface public void missing(String list) { new Thread(() -> { int n = 0; try { JSONArray l = new JSONArray(list); for (int i = 0; i < l.length(); i++) if (Finder.bare(getApplicationContext(), l.getJSONObject(i))) n++; } catch (JSONException e) { Log.w("VORTX", "missing", e); } int all = n; runOnUiThread(() -> js("window.__missing&&window.__missing(" + all + ")")); }).start(); }
     @JavascriptInterface public void rate(int most) { runOnUiThread(() -> Main.this.rate(most)); }
-    /** Opens a picture search in the person's browser. */
-    @JavascriptInterface public void web(String words) { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("udm", "2").appendQueryParameter("q", words).build())); } catch (ActivityNotFoundException e) { Log.w("VORTX", "web", e); } }); }
     @JavascriptInterface public void output() { runOnUiThread(Main.this::output); }
     @JavascriptInterface public void online(boolean on, boolean mobile) { Finder.on = on; Finder.mobile = mobile; }
     @JavascriptInterface public void forget() { Finder.forget(getApplicationContext()); }
