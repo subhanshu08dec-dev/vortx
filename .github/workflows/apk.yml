@@ -1,0 +1,38 @@
+# Builds the APK on every push to main and puts it in Releases. The app looks there for updates.
+name: Android APK
+on:
+  push: { branches: [main], paths-ignore: ['README.md', 'brand/**', 'scripts/**', '.github/workflows/look.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: apk, cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { VERSION_CODE: '${{ github.run_number }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: for f in web/*.js; do node --check "$f"; done
+      - run: echo "VERSION_NAME=$(cat VERSION)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - name: Signing key
+        id: key
+        env: { KEYSTORE_BASE64: '${{ secrets.KEYSTORE_BASE64 }}', P: '${{ secrets.KEYSTORE_PASSWORD }}' }
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::warning::No release yet: add the secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD (see README), then run this again."; exit 0; fi
+          echo "there=yes" >> "$GITHUB_OUTPUT"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          { echo "KEYSTORE_FILE=$RUNNER_TEMP/key.jks"; echo "KEYSTORE_PASSWORD=$P"; echo "KEY_ALIAS=vortx"; } >> "$GITHUB_ENV"
+      - if: steps.key.outputs.there == 'yes'
+        run: gradle -p android :app:assembleRelease --console=plain
+      - if: steps.key.outputs.there == 'yes'
+        run: cp android/app/build/outputs/apk/release/app-release.apk vortx.apk && "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs vortx.apk && ls -la vortx.apk
+      - name: Release
+        if: steps.key.outputs.there == 'yes'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          node -e "const t=require('fs').readFileSync('CHANGELOG.md','utf8').split(/^## /m)[1];console.log((t.match(/^- .+$/gm)||[]).join('\n'))" > notes.md
+          gh release create "build-$VERSION_CODE" vortx.apk --target "$GITHUB_SHA" --title "VORTX $VERSION_NAME" --notes-file notes.md

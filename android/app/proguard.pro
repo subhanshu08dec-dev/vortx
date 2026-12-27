@@ -1,0 +1,1 @@
+-keepclassmembers class app.vortx.** { @android.webkit.JavascriptInterface <methods>; }

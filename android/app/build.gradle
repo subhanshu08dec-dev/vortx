@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+def env = { k, d -> def v = System.getenv(k); v ? v : d }
+android {
+  namespace 'app.vortx'
+  compileSdk 35
+  buildFeatures { buildConfig true }
+  defaultConfig {
+    applicationId 'app.vortx'; minSdk 26; targetSdk 35
+    versionCode env('VERSION_CODE', '1') as int; versionName env('VERSION_NAME', '1.0.0')
+    buildConfigField 'String', 'REPO', "\"${env('GITHUB_REPOSITORY', 'subhanshu08dec-dev/vortx')}\""
+  }
+  // Android only accepts an update that is signed with the same key. The key is a secret of this repository.
+  signingConfigs { release { if (env('KEYSTORE_FILE', '')) { storeFile file(env('KEYSTORE_FILE', '')); storePassword env('KEYSTORE_PASSWORD', ''); keyAlias env('KEY_ALIAS', 'vortx'); keyPassword env('KEYSTORE_PASSWORD', '') } } }
+  buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard.pro'; signingConfig env('KEYSTORE_FILE', '') ? signingConfigs.release : signingConfigs.debug } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  dependenciesInfo { includeInApk false }
+  lint { checkReleaseBuilds false }
+}
+dependencies {
+  implementation 'androidx.media3:media3-exoplayer:1.6.1'
+  implementation 'androidx.media3:media3-session:1.6.1'
+}
+// The pages in /web go into the app. The sample songs stay out: the phone has its own music.
+def pages = tasks.register('pages', Sync) { from '../../web'; into 'src/main/assets/www'; exclude 'songs/**', 'covers/**', 'fonts/*.txt' }
+tasks.named('preBuild') { dependsOn pages }
