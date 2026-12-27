@@ -1,13 +1,11 @@
 {
-  "code": 10400,
-  "version": "1.4.0",
+  "code": 10500,
+  "version": "1.5.0",
   "notes": [
-    "The player opens, closes and follows your finger smoothly",
-    "Runs at your screen's full rate, 90 or 120 Hz",
-    "White bar and cut icons fixed, glass a touch less clear",
-    "Finds many more covers",
-    "Pick missing covers yourself, one tap each"
+    "Living cover: its light rises softly with the beat",
+    "Still buttons have a thin shine, no glass behind them",
+    "Pulling the player while a song plays is smoother"
   ],
-  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10400.apk",
-  "sha256": "d680ad7be488c4d022ba1266f59dc7e33fa4165889aa77d636fce15e633c3de5"
+  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10500.apk",
+  "sha256": "ec5c529b2f77495ce4a82e58ed1661bd605f244c5ba105e1d894807edbadef3f"
 }
