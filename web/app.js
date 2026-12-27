@@ -714,25 +714,29 @@ function drawPlayer() {
   const u = smooth(.45, .95, q); show(grab1, u); show(ui1, u); at(ui1, 0, q > .999 ? 0 : (1 - q) * 70);
 }
 /* ---------- The cover lives with the song ---------- */
-/* While the big player is open and plays, the cover breathes: its light rises softly with every beat, it grows by one hundredth
-   and drifts a few points, never more. The next nine seconds are worked out at once and handed to the graphics chip, which
-   plays them by itself at the full rate of the screen. */
+/* While the big player is open and plays, the light in the cover does what the sound does: it rises where the kick or the bass
+   hits, a snare lights up the lower part, and where the drums are silent the cover is still. Nothing here runs by the clock.
+   The next nine seconds are worked out at once and handed to the graphics chip, which plays them by itself at the full rate
+   of the screen. */
 const alive = { id: '', b: null, on: false, t0: 0, w0: 0, job: 0, wait: 0, moves: [] }, LIFE = 9, felt = new Map();
 const cover1 = $('p-cov'), halo1 = $('p-halo'), wash1 = $('p-wash'), lights = [...cover1.querySelectorAll('.light')];
-const mayGlow = () => saved.pulse && !calm.matches && !sound.paused && !document.hidden && !pulling && sheet.to === 1 && sheet.v > .97 && !!alive.b?.t.length && alive.id === cur()?.id;
-/* Everything that moves at one moment. t: place in the song, w: seconds on the clock, g: 0 still, 1 fully alive. */
-function pose(t, w, g) {
-  const [beat, full] = Pulse.at(alive.b, t), s = (every, off = 0) => Math.sin(w / every * 2 * Math.PI + off), v = beat * (.6 + .4 * full), x = g * vw * .005 * s(23), y = g * vw * .006 * s(31, 1), z = 1 + g * (.018 + .006 * s(27, 2) + .010 * v);
-  return [`translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${z.toFixed(4)})`, (g * (.07 * full + .42 * v)).toFixed(3), (g * (.06 * full + .17 * v)).toFixed(3), `translate(${(g * vw * .05 * s(19)).toFixed(1)}px,${(g * vw * .06 * s(26, 1)).toFixed(1)}px) rotate(${(g * 4 * s(37)).toFixed(2)}deg) scale(${(1 + g * (.03 * s(29) + .022 * v)).toFixed(4)})`];
-}
+const mayGlow = () => saved.pulse && !calm.matches && !sound.paused && !document.hidden && !pulling && sheet.to === 1 && sheet.v > .97 && !!alive.b && alive.id === cur()?.id;
+/* The light at one moment of the song. g: 0 still, 1 fully alive. The song is read a blink ahead, because a picture needs that long
+   to get onto the screen. Only the soft colours behind the lyrics also flow slowly by themselves. */
+const LEAD = .025;
+function pose(t, g) { const [hit, snap, full] = Pulse.at(alive.b, t + LEAD); return [g * (.06 * full + .44 * hit + .10 * snap), g * (.04 * full + .15 * hit + .12 * snap), g * (.010 + .012 * hit)]; }
+const flow = (w, g, z) => { const s = (every, off = 0) => Math.sin(w / every * 2 * Math.PI + off); return `translate(${(g * vw * .05 * s(19)).toFixed(1)}px,${(g * vw * .06 * s(26, 1)).toFixed(1)}px) rotate(${(g * 4 * s(37)).toFixed(2)}deg) scale(${(1 + z * 1.6).toFixed(4)})`; };
+/* Leaves out every point that lies on the line between its neighbours, so few are left and each hit keeps its exact place. */
+function thin(v, near) { const n = v.length - 1, keep = [0]; let a = 0; for (let i = 2; i <= n; i++) { let ok = i - a < 25; for (let k = a + 1; ok && k < i; k++) if (Math.abs(v[a] + (v[i] - v[a]) * (k - a) / (i - a) - v[k]) > near) ok = false; if (!ok) keep.push(a = i - 1); } keep.push(n); return keep; }
 function glow(start) {
-  clearTimeout(alive.job); const n = LIFE * 25, t0 = alive.t0 = sound.currentTime, w0 = performance.now(), wall = w0 / 1000, a = [], b = [], c = [], d = []; alive.w0 = w0;
-  for (let i = 0; i <= n; i++) { const s = i / 25, p = pose(t0 + s, wall + s, start ? smooth(0, 1.4, s) : 1); a.push(p[0]); b.push(p[1]); c.push(p[2]); d.push(p[3]); }
-  const old = alive.moves, o = { duration: LIFE * 1000, fill: 'forwards' };
-  const go = (el, k, v) => [el.animate({ [k]: v }, o), el, k]; alive.moves = [go(cover1, 'transform', a), ...lights.map((l) => go(l, 'opacity', b)), go(halo1, 'opacity', c), go(wash1, 'transform', d)]; if (wide) alive.moves.push(go($('p-img'), 'transform', a));
+  clearTimeout(alive.job); const n = LIFE * 60, t0 = alive.t0 = sound.currentTime, w0 = alive.w0 = performance.now(), l = new Float32Array(n + 1), h = new Float32Array(n + 1), z = new Float32Array(n + 1), gain = (i) => start ? smooth(0, .5, i / 60) : 1;
+  for (let i = 0; i <= n; i++) [l[i], h[i], z[i]] = pose(t0 + i / 60, gain(i));
+  const old = alive.moves, o = { duration: LIFE * 1000, fill: 'forwards' }, go = (el, k, v, near, f) => { const m = el.animate(thin(v, near).map((i) => ({ offset: i / n, [k]: f(v[i], i) })), o); m.startTime = w0; return [m, el, k]; }, light = (v) => v.toFixed(3), size = (v) => `scale(${(1 + v).toFixed(4)})`;
+  alive.moves = [go(cover1, 'transform', z, .0006, size), ...lights.map((x) => go(x, 'opacity', l, .012, light)), go(halo1, 'opacity', h, .008, light), go(wash1, 'transform', z, .0009, (v, i) => flow(w0 / 1000 + i / 60, gain(i), v))]; if (wide) alive.moves.push(go($('p-img'), 'transform', z, .0006, size));
   for (const m of old) m[0].cancel(); alive.job = setTimeout(() => { if (mayGlow()) glow(); }, (LIFE - .5) * 1000);
-  /* The phone's player says exactly where it is. Off by more than a blink: start again from there. */
-  if (shell) { shell.state(); if (start) setTimeout(() => { if (alive.on) shell.state(); }, 1500); }
+  /* The phone's player says exactly where it is, soon after the start and then every few seconds. Off by more than a blink:
+     start again from there. */
+  if (shell && start) { clearInterval(alive.ear); alive.ear = setInterval(() => { if (alive.on) shell.state(); else clearInterval(alive.ear); }, 3000); for (const ms of [0, 500, 1300]) setTimeout(() => { if (alive.on) shell.state(); }, ms); }
 }
 /* Back to rest, quickly under a finger, slowly when the music stops. */
 function rest(ms) {
@@ -744,7 +748,7 @@ function tend() {
   if (!ok) rest(sound.paused ? 800 : 220); else alive.later = setTimeout(() => { if (alive.on) glow(true); }, Math.max(60, alive.wait - performance.now()));
 }
 /* The song jumped, or the phone's player corrected the time. */
-function resync() { if (!alive.on || !alive.moves.length) return; const off = Math.abs(sound.currentTime - alive.t0 - (performance.now() - alive.w0) / 1000); if (off > .35) { rest(180); alive.on = false; tend(); } else if (off > .035) glow(); }
+function resync() { if (!alive.on || !alive.moves.length) return; const off = Math.abs(sound.currentTime - alive.t0 - (performance.now() - alive.w0) / 1000); if (off > .35) { rest(180); alive.on = false; tend(); } else if (off > .03) glow(); }
 /* The beat of a song is counted once. The app does it from the file, a little ahead for the next song too. */
 function feel() {
   const s = cur(); if (!s || !saved.pulse) return; if (alive.id !== s.id) { alive.id = s.id; alive.b = felt.get(s.id) || null; tend(); } if (alive.b || document.hidden || sound.paused) return; const id = s.id;
@@ -878,7 +882,7 @@ function settings() {
   ask(`<h3>Settings</h3><div class="body">${profile()}${shell ? `<div class="set">${updateRow()}</div>` : ''}
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
     <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) + link('lack', I.explore, 'Pick missing covers', '', `<span id="cm">${lackNews()}</span>`) : ''}</div>
-    <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light moves softly with the beat')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
+    <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light follows the drums and the bass')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
     <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
     <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search.' : ''}</div></div>`, (a) => {

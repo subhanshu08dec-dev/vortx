@@ -2,6 +2,9 @@
 
 The app shows the points of the newest version when it offers an update.
 
+## 1.5.1
+- The light of the cover now follows the real drums and bass of the song, hit by hit, instead of an even count. Where the music is silent, the cover is still
+
 ## 1.5.0
 - Living cover: its light rises softly with every beat of the song. Can be turned off in Settings
 - Round buttons that do not move are plain discs with a thin shine, no glass behind them

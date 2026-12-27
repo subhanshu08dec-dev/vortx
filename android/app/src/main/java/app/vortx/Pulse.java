@@ -19,11 +19,12 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * Listens through a song once, much faster than it plays and with the lowest priority, and writes down fifty times a second how
- * loud its low and its high notes are. The page finds the beat in that. About 24 KB for a song, kept for the next time.
+ * Listens through a song once, much faster than it plays and with the lowest priority, and writes down a hundred times a second
+ * how loud its low and its high notes are. The page makes the light of the cover from exactly that. About 48 KB for a song, kept
+ * for the next time.
  */
 final class Pulse {
-  private static final int STEPS = 50;
+  private static final int STEPS = 100;
   private static final long MOST = 15L * 60 * 1_000_000;
   private static final ExecutorService one = Executors.newSingleThreadExecutor((job) -> new Thread(() -> { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); job.run(); }, "pulse"));
   /** Only the newest question counts. Whatever is still being read for an older one stops. */
@@ -41,7 +42,7 @@ final class Pulse {
   private static byte[] of(Context c, String id) {
     Library.Song s = Library.songs.get(id);
     if (s == null) return null;
-    File dir = new File(c.getCacheDir(), "pulse"), f = new File(dir, id);
+    File dir = new File(c.getCacheDir(), "pulse2"), f = new File(dir, id);
     try {
       if (f.length() > 0) return Files.readAllBytes(f.toPath());
       byte[] d = read(c, s.uri(), id);
@@ -97,20 +98,30 @@ final class Pulse {
     }
   }
 
+  /** A filter of the second order. */
+  private static final class Filter {
+    private final double k, b1, a1, a2;
+    private double x1, x2, y1, y2;
+    Filter(double hz, double rate, boolean high, double q) {
+      double w = 2 * Math.PI * hz / rate, c = Math.cos(w), a = Math.sin(w) / 2 / q, n = 1 + a;
+      k = high ? (1 + c) / 2 / n : (1 - c) / 2 / n; b1 = (high ? -2 : 2) * k; a1 = -2 * c / n; a2 = (1 - a) / n;
+    }
+    double of(double x) { double y = k * x + b1 * x1 + k * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = Math.abs(y) < 1e-20 ? 0 : y; return y1; }
+  }
   /** The same counting as meter() in pulse.js. */
   private static final class Meter {
-    final ByteArrayOutputStream out = new ByteArrayOutputStream(32768);
-    private int channels, coding = AudioFormat.ENCODING_PCM_16BIT;
+    final ByteArrayOutputStream out = new ByteArrayOutputStream(65536);
+    private int rate, channels, coding = AudioFormat.ENCODING_PCM_16BIT;
     private double step, next;
     private long at;
-    private float kl, kh, a, b, c;
+    private Filter l1, l2, h1;
     private double low, high;
     private int n;
     Meter(int rate, int channels) { format(rate, channels, coding); }
     void format(int rate, int channels, int coding) {
       if (step != rate / (double) STEPS) { step = rate / (double) STEPS; next = at + step; }
       this.channels = Math.max(1, channels); this.coding = coding;
-      kl = (float) (1 - Math.exp(-2 * Math.PI * 140 / rate)); kh = (float) (1 - Math.exp(-2 * Math.PI * 1800 / rate));
+      if (rate != this.rate) { this.rate = rate; l1 = new Filter(110, rate, false, .5412); l2 = new Filter(110, rate, false, 1.3066); h1 = new Filter(2000, rate, true, .7071); }
     }
     void hear(ByteBuffer p) {
       boolean real = coding == AudioFormat.ENCODING_PCM_FLOAT;
@@ -120,8 +131,8 @@ final class Pulse {
         float v = 0;
         for (int i = 0; i < channels; i++) { float s = real ? p.getFloat() : p.getShort() / 32768f; if (i < 2) v += s; }
         if (channels > 1) v *= .5f;
-        a += kl * (v - a); b += kl * (a - b); c += kh * (v - c);
-        low += b * b; high += (v - c) * (v - c);
+        double a = l2.of(l1.of(v)), b = h1.of(v);
+        low += a * a; high += b * b;
         n++;
         if (++at >= next) { next += step; out.write(code(low / n)); out.write(code(high / n)); low = high = 0; n = 0; }
       }
