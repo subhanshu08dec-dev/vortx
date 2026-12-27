@@ -1,11 +1,10 @@
 {
-  "code": 10500,
-  "version": "1.5.0",
+  "code": 10501,
+  "version": "1.5.1",
   "notes": [
-    "Living cover: its light rises softly with the beat",
-    "Still buttons have a thin shine, no glass behind them",
-    "Pulling the player while a song plays is smoother"
+    "The cover's light now follows the real drums and bass, hit by hit",
+    "Where the music is silent, the cover is still"
   ],
-  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10500.apk",
-  "sha256": "ec5c529b2f77495ce4a82e58ed1661bd605f244c5ba105e1d894807edbadef3f"
+  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10501.apk",
+  "sha256": "83c398e6d52243e56195c8ba019ad5ece42311d722a45b8405cc19a4f7d2548b"
 }
