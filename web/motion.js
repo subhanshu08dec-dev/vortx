@@ -40,33 +40,30 @@ const Motion = (() => {
     drop() { springs.delete(this.q); }
   }
 
-  /* The switch: a white knob that turns to clear glass under the finger, swells over its track, bends the colour
-     inside it, slides, and lands white again. */
-  const TW = 63, TH = 28, live = new WeakMap();
-  function toggle(el, on, change) {
-    el.innerHTML = '<span class="tg-track"><b></b><u></u></span><span class="tg-knob"><i></i></span>';
-    const track = el.firstChild, knob = el.lastChild, white = knob.firstChild, lens = new Glass.Lens(knob, 60, 40, { depth: 16, power: -13, split: .16 }) /* squeezes the track inside it, as thick glass does */;
-    const x = new Spring(on ? 1 : 0, 340, 29, .003), up = new Spring(0, 520, 34, .004), jelly = new Jelly(300, 17);
-    let id = -1, x0 = 0, from = 0, moved = false, until = 0;
+  /* The switch. How it looks is in switch.js; this is how it moves, timed after a recording: glass in a tenth of a
+     second, the slide, a short rest, then it frosts and lands white. */
+  const live = new WeakMap();
+  function toggle(el, on, change, bg = [42, 42, 46]) {
+    const c = document.createElement('canvas'), k = Math.min(3, Math.max(2, devicePixelRatio || 2)), g = c.getContext('2d'); c.width = Math.round(Switch.W * k); c.height = Math.round(Switch.H * k); el.replaceChildren(c);
+    const pic = g.createImageData(c.width, c.height), x = new Spring(on ? 1 : 0, 520, 45, .002), p = new Spring(on ? 1 : 0, 780, 55, .003), up = new Spring(0, 2300, 95, .003);
+    let id = -1, x0 = 0, from = 0, moved = false, until = 0, drawn = '';
+    const lift = () => { up.set(2300, 95); up.to = 1; }, land = () => { up.set(560, 46); up.to = 0; };
     const paint = (dt, now = performance.now()) => {
-      if (!el.isConnected) { frames.delete(paint); springs.delete(x); springs.delete(up); jelly.drop(); lens.drop(); return false; }
-      if (until && now > until && id < 0 && Math.abs(x.v - x.to) < .06) { until = 0; up.to = 0; }
-      const u = clamp(up.v, 0, 1.1), w = mix(37, 58, u) * mix(1, jelly.wide, clamp(u, 0, 1)), h = mix(24, 38, u) * mix(1, jelly.tall, clamp(u, 0, 1)), c = mix(20.500, TW - 20.500, x.v);
-      jelly.feel(Math.abs(x.s) * 40 / 460);
-      lens.lift(u); knob.style.visibility = 'visible';
-      knob.style.transform = `translate(${(c - 30).toFixed(2)}px,${TH / 2 - 20}px) scale(${(w / 60).toFixed(4)},${(h / 40).toFixed(4)})`;
-      white.style.opacity = (1 - smooth(.12, .72, u)).toFixed(3); knob.style.setProperty('--u', smooth(.3, .9, u).toFixed(3));
-      track.style.setProperty('--x', (clamp(x.v, 0, 1) * 100).toFixed(1) + '%');
+      if (!el.isConnected) { frames.delete(paint); for (const s of [x, p, up]) springs.delete(s); return false; }
+      if (until && id < 0 && now > until) { until = 0; land(); }
+      const s = { x: x.v, p: p.v, f: up.v, stretch: clamp(Math.abs(x.s) / 260, 0, .05) * clamp(up.v, 0, 1) }, key = [s.x.toFixed(3), s.p.toFixed(3), s.f.toFixed(3), s.stretch.toFixed(3)].join();
+      if (key !== drawn) { drawn = key; Switch.paint(pic.data, k, s, bg); g.putImageData(pic, 0, 0); }
       return !!until;
     };
-    const put = (v) => { if (v !== on) { on = v; el.setAttribute('aria-checked', on); change(on); } x.to = on ? 1 : 0; };
-    el.addEventListener('pointerdown', (e) => { if (e.button) return; id = e.pointerId; el.setPointerCapture(id); x0 = e.clientX; from = x.v; moved = false; up.to = 1; wake(); });
-    el.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const d = e.clientX - x0; if (Math.abs(d) > 4) moved = true; if (moved) { x.to = clamp(from + d / 22, -.12, 1.12); wake(); } });
-    const end = (e) => { if (e.pointerId !== id) return; id = -1; if (e.type === 'pointerup') put(moved ? x.to > .5 : !on); else x.to = on ? 1 : 0; until = performance.now() + 90; wake(); };
+    const put = (v) => { x.set(520, 45); if (v !== on) { on = v; el.setAttribute('aria-checked', on); change(on); } x.to = p.to = on ? 1 : 0; };
+    el.addEventListener('pointerdown', (e) => { if (e.button) return; id = e.pointerId; el.setPointerCapture(id); x0 = e.clientX; from = x.v; moved = false; lift(); wake(); });
+    el.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const d = e.clientX - x0; if (Math.abs(d) > 4 && !moved) { moved = true; x.set(1500, 76); } if (moved) { x.to = clamp(from + d / 23, -.06, 1.06); p.to = x.to > .5 ? 1 : 0; wake(); } });
+    const end = (e) => { if (e.pointerId !== id) return; id = -1; if (e.type === 'pointerup') put(moved ? x.to > .5 : !on); else x.to = p.to = on ? 1 : 0; until = performance.now() + (moved ? 70 : 190); wake(); };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-    el.addEventListener('click', (e) => { e.stopPropagation(); if (!e.detail) { put(!on); wake(); } });
+    el.addEventListener('click', (e) => { e.stopPropagation(); if (!e.detail) flip(); });
+    const flip = () => { lift(); put(!on); until = performance.now() + 205; wake(); };
     el.setAttribute('role', 'switch'); el.setAttribute('aria-checked', on);
-    frames.add(paint); live.set(el, { flip() { up.to = 1; put(!on); until = performance.now() + 90; wake(); }, set(v) { on = v; el.setAttribute('aria-checked', v); x.to = v ? 1 : 0; wake(); } }); paint();
+    frames.add(paint); live.set(el, { flip, set(v) { on = v; el.setAttribute('aria-checked', v); x.to = p.to = v ? 1 : 0; wake(); } }); paint();
   }
 
   /* The slider. `knob: false` hides the knob until it is touched, as on the line of the player. */

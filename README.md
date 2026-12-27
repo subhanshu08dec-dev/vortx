@@ -5,31 +5,33 @@
 A music player for the MP3 files on your phone. Covers fill the screen and melt away in a progressive blur, and every page takes its colours from its picture. The tab bar, buttons, switches and sliders are liquid glass that bends what is behind it.
 
 - Finds the songs on the phone by itself. The files stay on the phone.
-- Finds sharp covers by song name, at MusicBrainz and the Cover Art Archive. Can be turned off.
+- Finds sharp covers by song name: Deezer, MusicBrainz with the Cover Art Archive, TheAudioDB. Can be turned off. For personal use only.
 - Playlists and albums with your own photo, title font, layout and colour.
-- Lyrics from the song's file, or pasted in. Lines with times light up with the song.
+- Lyrics from the song's file, from LRCLIB, or pasted in. They fill word by word with the song.
+- Radio: endless mixes from your own songs.
 - Plays with the screen off, with controls on the lock screen and on headphones.
 - Albums, playlists, favourites, search, queue, shuffle, repeat, sleep timer.
-- No ads, no account. The internet is only used for updates and covers. For a cover, only the names of the song, artist and album are sent.
+- No ads, no account. The internet is only used for updates, covers and lyrics. For those, only the names and the length of the song are sent.
 
 ## Install
 
-Open [Releases](../../releases/latest) on your phone, download `vortx.apk` and open it. Needs Android 8 or newer. The glass bends in any up-to-date Android System WebView.
+Open the branch [updates](../../tree/updates) on your phone, download the APK and open it. Needs Android 8 or newer. The glass bends in any up-to-date Android System WebView.
 
-Updates: **⋯ → Settings, first line**, or tap the note on Home when a new version is there. This needs the repository to be public.
+Updates: the app looks for a new version each time it opens and offers it. You can also look yourself: tap your photo, then the version line. This needs the repository to be public.
 
 ## Make a new version
 
 1. Raise the number in `VERSION` and add its points to the top of `CHANGELOG.md`.
-2. Push to `main`. GitHub builds and signs the APK and puts it in Releases.
+2. Build and sign the APK, put it in the branch `updates` as `vortx-<number>.apk`, and change `latest.json` there: `code` (1.2.3 is 10203), `version`, `notes`, `file`, `sha256`.
 
-The APK is signed with the secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` of this repository. Do not delete them: Android only accepts updates signed with the same key.
+If the secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` are set, GitHub also builds a signed APK for every push to `main` and puts it in Releases. Android only accepts updates signed with the same key, so keep it safe and never put it in this repository.
 
 ## What is where
 
 | Folder | What is in it |
 |---|---|
 | `web/glass.js` | The glass. Three small pictures bend a pill of any size, so nothing is drawn again while it moves. |
+| `web/switch.js` | The switch, worked out point by point. |
 | `web/motion.js` | Springs, the soft glass drop, the switch and the slider. |
 | `web/poster.js` | Covers that melt away: the progressive blur. |
 | `web/icons.js` | All icons, drawn for VORTX. |

@@ -24,31 +24,34 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /**
- * Updates from this project's GitHub releases. The file is downloaded once and kept until it is installed, so nothing
+ * Updates from this project on GitHub. The file is downloaded once and kept until it is installed, so nothing
  * has to start again when Android's question is closed by accident. Android's answers come here and not to a window,
  * so they arrive whatever is on the screen. Where Android allows it (12 and newer), the update installs without a question.
  */
 public class Updates extends BroadcastReceiver {
-  static final String FROM = "https://github.com/" + BuildConfig.REPO + "/releases/download/", ANSWER = "app.vortx.INSTALL";
+  /** The branch "updates" of this project, and its releases. Nothing from anywhere else is ever installed. */
+  static final String FROM = "https://raw.githubusercontent.com/" + BuildConfig.REPO + "/updates/", RELEASES = "https://github.com/" + BuildConfig.REPO + "/releases/download/", ANSWER = "app.vortx.INSTALL";
   static final int NOTE = 14;
   private static final Handler ui = new Handler(Looper.getMainLooper());
   /** Android's question, kept until it has been answered. */
   private static Intent ask;
   /** Waiting for the permission to install. */
-  private static String wanted;
+  private static String wanted, wantedSum = "";
   private static boolean busy;
 
   static SharedPreferences prefs(Context c) { return c.getSharedPreferences("updates", Context.MODE_PRIVATE); }
   private static void tell(String what, String detail) { ui.post(() -> { Main m = Main.now; if (m != null) m.tell(what, detail); }); }
 
   /** The button in the app. Continues wherever the last attempt stopped. */
-  static void start(Main m, String address) {
-    if (busy || !address.startsWith(FROM)) return;
+  static void start(Main m, String address, String sum) {
+    if (busy || !(address.startsWith(FROM) || address.startsWith(RELEASES)) || address.contains("..")) return;
     if (ask != null) { show(m); return; }
     if (!m.getPackageManager().canRequestPackageInstalls()) {
-      wanted = address;
+      wanted = address; wantedSum = sum;
       tell("permission", "");
       try { m.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + m.getPackageName()))); } catch (RuntimeException e) { wanted = null; tell("error", "Open App info for VORTX and allow it to install apps. Then tap Update again."); }
       return;
@@ -57,7 +60,7 @@ public class Updates extends BroadcastReceiver {
     if (Build.VERSION.SDK_INT >= 33 && m.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) m.requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 2);
     busy = true;
     Context c = m.getApplicationContext();
-    new Thread(() -> { try { install(c, load(c, address)); } catch (IOException | RuntimeException e) { Log.w("VORTX", "update", e); tell("error", "The download failed. Check your connection and try again."); } finally { busy = false; } }).start();
+    new Thread(() -> { try { install(c, load(c, address, sum)); } catch (IOException | RuntimeException e) { Log.w("VORTX", "update", e); tell("error", "The download failed. Check your connection and try again."); } finally { busy = false; } }).start();
   }
   /** Back in the app, from the permission screen or from Android's question. */
   static void back(Main m) {
@@ -65,12 +68,12 @@ public class Updates extends BroadcastReceiver {
     if (wanted != null) {
       String address = wanted;
       wanted = null;
-      if (m.getPackageManager().canRequestPackageInstalls()) start(m, address); else tell("error", "VORTX needs the permission to install its update. Tap Update again and turn it on.");
+      if (m.getPackageManager().canRequestPackageInstalls()) start(m, address, wantedSum); else tell("error", "VORTX needs the permission to install its update. Tap Update again and turn it on.");
     } else if (ask != null) tell("ready", "");
   }
 
-  private static File load(Context c, String address) throws IOException {
-    File dir = new File(c.getCacheDir(), "update"), done = new File(dir, address.substring(FROM.length()).replaceAll("[^A-Za-z0-9.-]", "_")), part = new File(dir, "part");
+  private static File load(Context c, String address, String sum) throws IOException {
+    File dir = new File(c.getCacheDir(), "update"), done = new File(dir, address.replaceFirst("\\?.*", "").replaceFirst(".*/", "").replaceAll("[^A-Za-z0-9.-]", "_")), part = new File(dir, "part");
     if (fits(c, done)) return done;
     File[] old = dir.listFiles();
     if (old != null) for (File f : old) f.delete();
@@ -88,16 +91,21 @@ public class Updates extends BroadcastReceiver {
     }
     if (h.getResponseCode() != 200) throw new IOException("status");
     long size = h.getContentLengthLong(), got = 0;
+    MessageDigest md;
+    try { md = MessageDigest.getInstance("SHA-256"); } catch (NoSuchAlgorithmException e) { throw new IOException(e); }
     int said = -1;
     try (InputStream in = h.getInputStream(); OutputStream out = new FileOutputStream(part)) {
       byte[] b = new byte[65536];
       for (int n; (n = in.read(b)) > 0; ) {
-        out.write(b, 0, n); got += n;
+        out.write(b, 0, n); md.update(b, 0, n); got += n;
         int percent = size > 0 ? (int) (got * 100 / size) : 0;
         if (percent != said) { said = percent; tell("progress", String.valueOf(percent)); }
       }
     }
     if (size > 0 && got != size) throw new IOException("incomplete");
+    StringBuilder hex = new StringBuilder();
+    for (byte x : md.digest()) hex.append(String.format("%02x", x));
+    if (!sum.isEmpty() && !sum.equalsIgnoreCase(hex.toString())) throw new IOException("sum");
     if (!part.renameTo(done) || !fits(c, done)) { done.delete(); throw new IOException("file"); }
     return done;
   }

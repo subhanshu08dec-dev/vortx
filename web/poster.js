@@ -46,7 +46,7 @@ const Poster = (() => {
   /* For a screen on its side: the whole cover out of focus, behind everything. */
   async function wash(into, src, o) {
     const im = await picture(src), W = 200, H = Math.round(W * o.h / o.w), c = canvas(W, H), g = c.getContext('2d'), k = Math.max(W / im.naturalWidth, H / im.naturalHeight) * 1.25, w = im.naturalWidth * k, h = im.naturalHeight * k;
-    g.fillStyle = o.deep; g.fillRect(0, 0, W, H); g.filter = 'blur(16px)'; g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); g.filter = 'none'; g.globalAlpha = .55; g.fillRect(0, 0, W, H);
+    g.fillStyle = o.deep; g.fillRect(0, 0, W, H); g.filter = 'blur(16px)'; g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); g.filter = 'none'; g.globalAlpha = o.light ?? .55; g.fillRect(0, 0, W, H);
     return done(into, c, o);
   }
   const PAGE = [[.74, 0], [.90, .22], [1, .60], [1.09, .88], [1.20, 1]], PLAYER = [[.80, 0], [.98, .20], [1.12, .44], [1.40, .68], [1.80, .86]], CARD = [[.50, 0], [.76, .34], [.98, .76], [1.22, .96]];

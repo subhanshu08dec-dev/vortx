@@ -240,6 +240,8 @@ public class Main extends Activity {
     for (Intent in : new Intent[] { new Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", getPackageName()), new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), new Intent(Settings.ACTION_SOUND_SETTINGS) })
       try { startActivity(in); return; } catch (ActivityNotFoundException | SecurityException e) { /* the next one */ }
   }
+  private static final java.util.concurrent.ExecutorService asking = java.util.concurrent.Executors.newSingleThreadExecutor();
+  static void covers(int did, int of, boolean on) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__covers&&window.__covers(" + did + "," + of + "," + on + ")")); }
   static void cover(String key, String what, boolean asked) { Main m = now; if (m != null) m.runOnUiThread(() -> m.js("window.__cover&&window.__cover(" + JSONObject.quote(key) + "," + JSONObject.quote(what) + "," + asked + ")")); }
 
   private static String type(String p) { return p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".woff2") ? "font/woff2" : p.endsWith(".woff") ? "font/woff" : p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") ? "image/jpeg" : "text/plain"; }
@@ -267,9 +269,20 @@ public class Main extends Activity {
     @JavascriptInterface public String heard() { return Player.heard(); }
     @JavascriptInterface public void tick() { Vibrator v = getSystemService(Vibrator.class); if (v != null && v.hasVibrator()) v.vibrate(Build.VERSION.SDK_INT >= 29 ? VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK) : VibrationEffect.createOneShot(8, 60)); }
     @JavascriptInterface public void output() { runOnUiThread(Main.this::output); }
-    @JavascriptInterface public void online(boolean on) { Finder.on = on; }
+    @JavascriptInterface public void online(boolean on, boolean mobile) { Finder.on = on; Finder.mobile = mobile; }
+    @JavascriptInterface public void forget() { Finder.forget(getApplicationContext()); }
+    /** Lyrics. Only the lyrics library can be asked, nothing else on the internet. */
+    @JavascriptInterface public void get(int no, String address) {
+      if (!address.startsWith("https://lrclib.net/api/")) return;
+      asking.execute(() -> {
+        String text = null; boolean reached = true;
+        try { byte[] d = Finder.get(address, 4_000_000); text = d == null ? null : new String(d, java.nio.charset.StandardCharsets.UTF_8); } catch (IOException | RuntimeException e) { reached = false; }
+        String all = "window.__got&&window.__got(" + no + "," + (text != null ? "true" : reached ? "null" : "false") + "," + (text == null ? "''" : JSONObject.quote(text).replace("\u2028", " ").replace("\u2029", " ")) + ")";
+        runOnUiThread(() -> js(all));
+      });
+    }
     @JavascriptInterface public void covers(String list) { Finder.all(getApplicationContext(), list); }
     @JavascriptInterface public void cover(String song, boolean asked) { Finder.one(getApplicationContext(), song, asked); }
-    @JavascriptInterface public void update(String address) { runOnUiThread(() -> Updates.start(Main.this, address)); }
+    @JavascriptInterface public void update(String address, String sum) { runOnUiThread(() -> Updates.start(Main.this, address, sum)); }
   }
 }

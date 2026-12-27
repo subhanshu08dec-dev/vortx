@@ -73,8 +73,9 @@ const Glass = (() => {
   class Pill {
     constructor(el, h, look = {}) {
       this.el = el; this.h0 = h; this.w = 0; this.h = 0; this.id = 'pill' + (++count);
-      this.curve = look.curve || '0.04 .15 .255 .335 .39 .425';
-      this.colour = look.colour || 1.4;
+      this.curve = look.curve || '0.055 .125 .19 .245 .29 .325';
+      this.colour = look.colour || 1.6;
+      this.soft = look.soft || 2.4;
       pills.add(this);
       if (canBend) this.build();
       this.dress();
@@ -85,7 +86,7 @@ const Glass = (() => {
       this.mid = pic(p.mid.href, 'm'); this.left = pic(p.left.href, 'l'); this.right = pic(p.right.href, 'r');
       const m = make('feMerge', { result: 'map' }, f);
       for (const n of ['m', 'l', 'r']) make('feMergeNode', { in: n }, m);
-      make('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: .75, result: 'soft' }, f);
+      make('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: this.soft, result: 'soft' }, f);
       this.move = make('feDisplacementMap', { in: 'soft', in2: 'map', scale: p.mid.scale, xChannelSelector: 'R', yChannelSelector: 'G', result: 'bent' }, f);
       this.scale = p.mid.scale;
       finish(f, 'bent', this.colour, this.curve);

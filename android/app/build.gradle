@@ -1,4 +1,6 @@
 plugins { id 'com.android.application' }
+// 1.2.3 becomes 10203, so a newer version always has the higher number.
+def version = file('../../VERSION').text.trim(), code = version.tokenize('.').collect { it as int }.with { it[0] * 10000 + it[1] * 100 + it[2] }
 def env = { k, d -> def v = System.getenv(k); v ? v : d }
 android {
   namespace 'app.vortx'
@@ -6,7 +8,7 @@ android {
   buildFeatures { buildConfig true }
   defaultConfig {
     applicationId 'app.vortx'; minSdk 26; targetSdk 35
-    versionCode env('VERSION_CODE', '1') as int; versionName env('VERSION_NAME', '1.0.0')
+    versionCode code; versionName version
     buildConfigField 'String', 'REPO', "\"${env('GITHUB_REPOSITORY', 'subhanshu08dec-dev/vortx')}\""
   }
   // Android only accepts an update that is signed with the same key. The key is a secret of this repository.

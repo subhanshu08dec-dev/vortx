@@ -16,7 +16,7 @@ const spring = (v, k, c, eps) => new Spring(v, k, c, eps);
 const BEAT = '<span class="beat"><s></s><s></s><s></s></span>';
 const MARK = '<svg class="mark" viewBox="90 90 844 844" aria-hidden="true"><g transform="rotate(-6 512 512)"><path fill="currentColor" d="M226 166C286 128 364 150 392 218L468 402C484 442 540 442 556 402L632 218C660 150 738 128 798 166C850 200 866 262 842 320L654 768C602 892 422 892 370 768L182 320C158 262 174 200 226 166Z"/><path class="eyes" fill="#0b0b0e" d="M384 578L486 612C486 664 456 690 426 680C394 668 378 628 384 578ZM640 578L538 612C538 664 568 690 598 680C630 668 646 628 640 578Z"/></g></svg>';
 $('m-next').innerHTML = $('p-next').innerHTML = I.next; $('p-prev').innerHTML = I.prev; $('p-shuffle').innerHTML = I.shuffle; $('p-queue').innerHTML = I.queue; $('p-lyrics').innerHTML = I.words; $('p-output').innerHTML = I.output; $('p-more').innerHTML = $('p-wmore').innerHTML = I.dots;
-$('c-back').firstElementChild.innerHTML = I.back; $('c-add').firstElementChild.innerHTML = I.plus; $('c-more').firstElementChild.innerHTML = I.dots;
+$('c-back').firstElementChild.innerHTML = I.back; $('c-more').firstElementChild.innerHTML = I.dots;
 
 /* A phone that cannot keep up gets one hint, once. */
 let paced = 0, slow = 0;
@@ -24,7 +24,7 @@ function pace(dt) { if (saved.hinted || saved.light) return; paced++; if (dt > .
 
 /* ---------- What the app remembers ---------- */
 const KEY = 'lilt.v1';
-const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .3 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const saved = Object.assign({ favs: [], lists: [], plays: {}, last: null, shuffle: false, repeat: 0, samples: true, light: false, fps: false, sort: 'title', hide: [], looks: {}, online: true, haptic: true, tinted: .3, recent: [], real: false, mobile: true, songwords: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* The app works without it. */ } };
 const DB = {
   open() { return this.job ||= new Promise((ok, no) => { const r = indexedDB.open('lilt', 1); r.onupgradeneeded = () => { for (const s of ['songs', 'files', 'art']) r.result.createObjectStore(s); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
@@ -142,24 +142,30 @@ const row = (s, from, o = {}) => {
 };
 const card = (a) => `<button class="card" data-go="album-${esc(a.key)}">${img(a.key)}<b class="cut">${esc(a.title)}</b><span class="cut">${esc(a.artist)}</span></button>`;
 const head = (t) => `<div class="head"><h1>${t}</h1></div>`;
-/* A playlist as a small poster. Its picture is drawn after it is on the page. */
-const post = (id) => { const g = group(id), l = lookOf(id); return `<button class="post ${l.lay === 'mid' ? 'mid' : ''}${g.songs.length ? '' : ' bare ' + (g.list || '')}" data-go="${esc(id)}" style="${lettering(l)}"><span class="in"><b>${esc(g.title)}</b><span>${many(g.songs.length, 'song')}</span></span></button>`; };
+/* A playlist as a tall poster. Its picture is drawn after it is on the page. Favourites has a star of its own until the
+   person gives it a photo. */
+const starry = (id) => id === 'list-favs' && !art.has('look:' + id);
+const post = (id) => { const g = group(id), l = lookOf(id), s = starry(id); return `<button class="post ${l.lay === 'mid' || s ? 'mid' : ''}${g.songs.length && !s ? '' : ' bare ' + (g.list || '')}" data-go="${esc(id)}" style="${lettering(l)}">${s ? `<span class="pic">${I.starred}</span>` : ''}<span class="in"><b>${esc(g.title)}</b><span>${many(g.songs.length, 'song')}</span></span></button>`; };
 function hang(inside) {
-  inside.querySelectorAll('.post[data-go]').forEach(async (b) => {
-    const id = b.dataset.go, g = group(id), k = g && faceOf(id, g); if (!k) return; const look = lookOf(id), c = await theme(k, look), w = b.offsetWidth, h = b.offsetHeight; if (!w) return;
-    b.style.setProperty('--pd', c.deep); b.style.setProperty('--pi', c.ink); const cv = document.createElement('canvas');
-    if (await Poster.draw(cv, pic(k, w > 190), { w, h, top: 0, deep: c.deep, lum: c.lum, melt: Poster.CARD }).catch(() => false)) b.prepend(cv);
+  inside.querySelectorAll('.post[data-go],.wave[data-k]').forEach(async (b) => {
+    const wave = b.classList.contains('wave'), id = b.dataset.go, g = !wave && group(id), k = wave ? b.dataset.k : g && !starry(id) && faceOf(id, g); if (!k) return; const look = wave ? null : lookOf(id), c = await theme(k, look), w = b.offsetWidth, h = b.offsetHeight; if (!w) return;
+    b.style.setProperty('--pd', c.deep); b.style.setProperty('--pi', c.ink); b.style.setProperty('--c', c.mid); const cv = document.createElement('canvas');
+    if (await (wave ? Poster.wash(cv, pic(k, 1), { w, h, deep: c.deep, light: .30 }) : Poster.draw(cv, pic(k, w > 150), { w, h, top: 0, deep: c.deep, lum: c.lum, melt: Poster.CARD })).catch(() => false)) b.prepend(cv);
   });
 }
+const face1 = (n, s) => `<button class="face" data-go="${esc(artistId(n))}">${img(s.ak)}<b class="cut">${esc(n)}</b></button>`;
 const LISTS = {
   favs: ['Favourites', () => saved.favs.map((i) => songs.get(i)).filter((s) => s && all.includes(s))],
   recent: ['Recently added', () => [...all].sort((a, b) => b.added - a.added).slice(0, 100)],
   most: ['On repeat', () => all.filter(plays).sort((a, b) => plays(b) - plays(a)).slice(0, 50)],
 };
+const artistId = (a) => 'artist-' + slug(a);
 const genreId = (g) => 'genre-' + encodeURIComponent(g).replace(/[^\w]/g, '');
 function group(id) {
   if (id === 'all') return { title: 'Songs', songs: sorted() };
   if (id.startsWith('album-')) { const a = albums.get(id.slice(6)); return a && { ...a, art: a.key }; }
+  if (id.startsWith('artist-')) { const l = all.filter((s) => artistId(s.artist) === id).sort((a, b) => plays(b) - plays(a) || byTitle(a, b)); return l.length ? { title: l[0].artist, songs: l, art: l[0].ak, person: true } : null; }
+  if (id.startsWith('radio-')) { const r = stations().find((x) => x.id === id); return r && { title: r.name, songs: r.pool, art: r.k }; }
   if (id.startsWith('genre-')) { const l = all.filter((s) => genreId(s.genre || 'Other') === id); return l.length ? { title: l[0].genre || 'Other', songs: l, art: l[0].ak } : null; }
   if (id.startsWith('list-')) { const k = id.slice(5), l = LISTS[k]; if (l) return { title: l[0], songs: l[1](), list: k }; const u = saved.lists.find((x) => x.id === k); return u && { title: u.name, songs: u.ids.map((i) => songs.get(i)).filter(Boolean), list: k, own: u }; }
   if (id === 'found') return { title: 'Search', songs: found };
@@ -168,78 +174,111 @@ function group(id) {
 const sorted = () => { const l = [...all]; return saved.sort === 'artist' ? l.sort((a, b) => a.artist.localeCompare(b.artist) || byTitle(a, b)) : saved.sort === 'new' ? l.sort((a, b) => b.added - a.added) : l.sort(byTitle); };
 /* What kind of file it is. "Lossless" only when it really is. */
 const isPure = (s) => /^(flac|alac|wav|aiff?|ape|dsf|dff)$/i.test(s?.fmt || '');
-const kind = (s, long) => isPure(s) ? I.pure + 'Lossless' : I.bars + (s?.fmt || 'MP3') + (long && s?.kbps ? ` ${s.kbps} kbps` : '');
+/* The badge reads Lossless, as the person wants it. A tap on it, or a switch in Settings, shows what the file really is. */
+const kind = (s, long, real = saved.real) => isPure(s) || !real ? I.pure + 'Lossless' : I.bars + (s?.fmt || 'MP3') + (long && s?.kbps ? ` ${s.kbps} kbps` : '');
 /* The first start, and a phone without songs. */
 const welcome = (title) => (title ? head(title) : '') + `<div class="hello">${MARK}` + (!shell || access === 'yes'
   ? `<h1>${scanning ? 'Looking for your songs' : 'No songs found yet'}</h1><p>${scanning ? 'This takes a moment the first time.' : 'Copy MP3 files to the Music or Download folder on this phone. They show up here by themselves.'}</p>${scanning ? '' : '<button class="pill fill" data-act="add">Look again</button>'}`
   : `<h1>Your songs, in glass</h1><p>VORTX plays the music that is already on this phone. Your files stay here. Covers are looked up online by song name.</p><button class="pill fill" data-act="allow">Show my songs</button>`) + '</div>';
-/* Home opens with the cover of the song you are in. */
-const heroWords = (s) => `<div class="eyebrow">${!sound.paused ? 'Playing now' : saved.last?.t > 1 ? 'Pick up where you left off' : 'Start here'}</div><h1 class="cut" data-act="open">${esc(s.title)}</h1><button class="by cut" data-act="open">${esc(s.artist)}</button>`;
-const hero = (s) => '<i class="wash"></i>' + posterBox(s.ak, 'h-poster');
-function heroNow() { const v = $('home').querySelector('.words'), s = cur() || all[0]; if (!v || !s) return; v.innerHTML = heroWords(s); $('h-play').innerHTML = sound.paused ? I.play : I.pause; $('h-star').innerHTML = isFav(s.id) ? I.starred : I.star; if (!tab && !page) void pageMelt($('h-poster'), s.ak); else stale.add('home'); }
+/* Radio: endless mixes made from the person's own songs. */
+let mixes = null;
+function stations() {
+  if (mixes) return mixes; const out = [], by = (f) => { const m = new Map(); for (const s of all) { const k = f(s); if (k && !/^unknown artist$/i.test(k)) m.set(k, [...(m.get(k) || []), s]); } return [...m].sort((a, b) => b[1].length - a[1].length); }, love = (l) => [...l].sort((a, b) => plays(b) - plays(a) || b.added - a.added)[0].ak;
+  if (all.length) out.push({ id: 'radio-mine', name: 'My Station', small: 'Everything you have, what you love most often', pool: [...all, ...all.filter((s) => plays(s) > 1 || isFav(s.id))], k: love(all), big: true });
+  const old = [...all].sort((a, b) => plays(a) - plays(b)).slice(0, Math.max(12, all.length / 3 | 0)); if (all.length > 5) out.push({ id: 'radio-lost', name: 'Lost and Found', small: 'Songs you have not played for a while', pool: old, k: old[old.length / 2 | 0].ak, big: true });
+  const fresh = [...all].sort((a, b) => b.added - a.added).slice(0, 40); if (all.length > 3) out.push({ id: 'radio-new', name: 'Fresh Radio', small: 'Your newest songs', pool: fresh, k: fresh[0].ak, big: true });
+  for (const [a, l] of by((s) => s.artist).slice(0, 16)) out.push({ id: 'radio-a' + slug(a), name: a + ' Radio', person: a, small: many(l.length, 'song'), pool: l, k: l[0].ak });
+  for (const [a, l] of by((s) => s.genre).slice(0, 12)) out.push({ id: 'radio-g' + slug(a), name: a, small: many(l.length, 'song'), pool: l, k: l[0].ak, genre: true });
+  return mixes = out;
+}
+/* Long enough to run all night, and never the same song twice in a row. */
+function tune(id) { const r = stations().find((x) => x.id === id); if (!r) return; const ids = [], pool = r.pool.map((s) => s.id); while (ids.length < 250) { const l = mixUp(pool); if (l[0] === ids[ids.length - 1] && l.length > 1) l.push(l.shift()); ids.push(...l); if (pool.length < 2 && ids.length > 20) break; } playList(ids, 0, { mix: false }); toast(r.name); }
+const wave = (r) => `<button class="wave" data-tune="${esc(r.id)}" data-k="${esc(r.k)}"><em>${I.radio}</em><span><b class="cut">${esc(r.name)}</b><small>${esc(r.small)}</small></span><i>${I.play}</i></button>`;
+function heroNow() { if (tab || page) stale.add('home'); }
+const decade = (s) => +s.year > 1900 ? Math.floor(+s.year / 10) * 10 + 's' : '';
 const draw = {
   home() {
     if (!all.length) return welcome();
-    const s = cur() || all[0], fresh = [...albums.values()].sort((a, b) => b.added - a.added);
-    const loved = [...all].sort((a, b) => plays(b) - plays(a) || (a.id > b.id ? 1 : -1)).slice(0, 12), cols = []; for (let i = 0; i < loved.length; i += 3) cols.push(loved.slice(i, i + 3));
-    const lists = [...saved.lists.map((u) => 'list-' + u.id), 'list-recent', saved.favs.length && 'list-favs', all.some(plays) && 'list-most'].filter(Boolean);
-    return hero(s) + `<div class="head"><h1 class="name" aria-label="VORTX">${MARK}<span>ORTX</span></h1></div><div style="height:${Math.max(0, topY() + side * 1.02 - 52 - sat())}px"></div>`
-      + `<div class="info"><div class="words">${heroWords(s)}</div><div class="acts"><button class="ring" id="h-star" data-act="fav" aria-label="Favourite">${isFav(s.id) ? I.starred : I.star}</button><button class="ring" data-act="song-menu" aria-label="Song options">${I.dots}</button><span class="gap"></span><button class="ring" data-mix="all" aria-label="Shuffle all songs">${I.shuffle}</button><button class="big" id="h-play" data-act="toggle" aria-label="Play or pause">${sound.paused ? I.play : I.pause}</button></div></div>`
-      + `<div class="rest">${news()}<h2 data-go="lists">Playlists${I.into}</h2><div class="shelf">${lists.map(post).join('')}<button class="post new" data-act="new-list"><span>${I.plus}New playlist</span></button></div>`
+    const fresh = [...albums.values()].sort((a, b) => b.added - a.added), heard = saved.recent.map((k) => albums.get(k)).filter(Boolean), loved = [...all].sort((a, b) => plays(b) - plays(a) || (a.id > b.id ? 1 : -1)).slice(0, 12), cols = []; for (let i = 0; i < loved.length; i += 3) cols.push(loved.slice(i, i + 3));
+    const lists = ['list-favs', ...saved.lists.map((u) => 'list-' + u.id), 'list-recent', all.some(plays) && 'list-most'].filter(Boolean), r = stations();
+    return news() + `<div class="shelf">${lists.map(post).join('')}<button class="post new" data-act="new-list"><span>${I.plus}New playlist</span></button></div>`
+      + (heard.length ? `<h2>Recently played</h2><div class="shelf">${heard.slice(0, 14).map(card).join('')}</div>` : '') + `<h2 data-go="radio">Made for you${I.into}</h2>${wave(r[0])}`
       + `<h2 data-go="albums">New in your library${I.into}</h2><div class="shelf">${fresh.slice(0, 14).map(card).join('')}</div><h2>Songs for you</h2><div class="shelf">${cols.map((c) => `<div class="col">${c.map((x) => row(x, 'list-most-all')).join('')}</div>`).join('')}</div>`
-      + `<h2>More to hear</h2><div class="grid">${fresh.slice().reverse().slice(0, 6).map(card).join('')}</div>` + (all.every((x) => x.sample) ? `<div class="note">These twelve songs are samples made for VORTX.<br><button data-act="add">Add your own MP3s</button></div>` : '') + '</div>';
+      + (all.every((x) => x.sample) ? `<div class="note">These twelve songs are samples made for VORTX.<br><button data-act="add">Add your own MP3s</button></div>` : '');
   },
-  songs() {
-    if (!all.length) return welcome('Songs');
-    const l = sorted(), b = (k, t) => `<button data-sort="${k}" aria-pressed="${saved.sort === k}">${t}</button>`;
-    return head('Songs') + `<div class="pair"><button class="pill fill" data-play="all">${I.play}Play</button><button class="pill" data-mix="all">${I.shuffle}Shuffle</button></div><div class="sorts">${b('title', 'Title')}${b('artist', 'Artist')}${b('new', 'Newest')}</div><div class="rows">${l.map((s) => row(s, 'all')).join('')}</div><div class="note">${many(l.length, 'song')}, ${length(l)}</div>`;
+  radio() {
+    if (!all.length) return welcome(); const r = stations(), big = r.filter((x) => x.big), people = r.filter((x) => x.person), g = r.filter((x) => x.genre);
+    return big.map((x) => wave(x)).join('<div style="height:14px"></div>') + (people.length ? `<h2>Artist stations</h2><div class="shelf">${people.map((x) => `<button class="face" data-tune="${esc(x.id)}">${img(x.k)}<b class="cut">${esc(x.person)}</b></button>`).join('')}</div>` : '')
+      + (g.length ? `<h2>By genre</h2><div class="tiles">${g.map((x) => `<button class="tile" data-k="${esc(x.k)}" data-tune="${esc(x.id)}">${img(x.k)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : '');
   },
-  albums: () => !albums.size ? welcome('Albums') : head('Albums') + `<div class="grid">${[...albums.values()].sort((a, b) => a.title.localeCompare(b.title)).map(card).join('')}</div>`,
-  lists: () => head('Playlists') + `<div class="grid"><button class="post new" data-act="new-list"><span>${I.plus}New playlist</span></button>${[...saved.lists.map((u) => 'list-' + u.id), ...Object.keys(LISTS).map((k) => 'list-' + k)].map(post).join('')}</div>`,
+  library() {
+    const l = (id, icon, t) => `<button data-go="${id}">${icon}<span>${t}</span><i>${I.into}</i></button>`, fresh = [...albums.values()].sort((a, b) => b.added - a.added);
+    return `<div class="lib">${l('lists', I.lists, 'Playlists')}${l('artists', I.artists, 'Artists')}${l('albums', I.albums, 'Albums')}${l('songs', I.songs, 'Songs')}${l('genres', I.genres, 'Genres')}${shell ? '' : `<button data-act="add">${I.plus}<span>Add MP3 files</span></button>`}</div>`
+      + (fresh.length ? `<h2>Recently added</h2><div class="grid">${fresh.slice(0, 40).map(card).join('')}</div>` : welcome());
+  },
+  explore() {
+    if (!all.length) return welcome();
+    const years = new Map(); for (const s of all) { const d = decade(s); if (d) years.set(d, [...(years.get(d) || []), s]); }
+    const people = new Map(); for (const s of all) if (!people.has(s.artist)) people.set(s.artist, s);
+    return genreTiles() + `<h2 data-go="artists">Artists${I.into}</h2><div class="shelf">${[...people].slice(0, 20).map(([n, s]) => face1(n, s)).join('')}</div>`
+      + (years.size > 1 ? `<h2>Through the years</h2><div class="tiles">${[...years].sort().reverse().map(([d, l]) => `<button class="tile" data-k="${esc(l[0].ak)}" data-find="${esc(d)}">${img(l[0].ak)}<b>${d}</b></button>`).join('')}</div>` : '')
+      + `<h2>More to hear</h2><div class="grid">${[...albums.values()].sort((a, b) => a.added - b.added).slice(0, 12).map(card).join('')}</div>`;
+  },
   search() {
     const t = $('q').value.trim().toLowerCase();
-    if (!t) {
-      const g = new Map(); for (const s of all) if (!g.has(s.genre || 'Other')) g.set(s.genre || 'Other', s);
-      const artists = [...new Set(all.map((s) => s.artist))].sort().slice(0, 40);
-      queueMicrotask(() => document.querySelectorAll('.tile').forEach(async (e) => e.style.setProperty('--c', (await colours(e.dataset.k)).mid)));
-      return head('Search') + `<div class="tiles">${[...g].slice(0, 40).map(([n, s]) => `<button class="tile" data-k="${esc(s.ak)}" data-go="${esc(genreId(n))}">${img(s.ak)}<b>${esc(n)}</b></button>`).join('')}</div><h2>Artists</h2><div class="rows">${artists.map((a) => { const s = all.find((x) => x.artist === a); return `<div class="row" role="button" tabindex="0" data-find="${esc(a)}"><span class="art">${img(s.ak, 0, 'style="border-radius:50%"')}</span><div class="txt"><b class="cut">${esc(a)}</b><span>${many(all.filter((x) => x.artist === a).length, 'song')}</span></div></div>`; }).join('')}</div>`;
-    }
-    const words = t.split(/\s+/); found = all.filter((s) => { const h = `${s.title} ${s.artist} ${s.album} ${s.genre}`.toLowerCase(); return words.every((w) => h.includes(w)); }).sort((a, b) => b.title.toLowerCase().startsWith(t) - a.title.toLowerCase().startsWith(t) || byTitle(a, b)).slice(0, 200);
+    if (!t) return genreTiles() + `<h2 data-go="artists">Artists${I.into}</h2>` + artistRows(30);
+    const words = t.split(/\s+/); found = all.filter((s) => { const h = `${s.title} ${s.artist} ${s.album} ${s.genre} ${decade(s)}`.toLowerCase(); return words.every((w) => h.includes(w)); }).sort((a, b) => b.title.toLowerCase().startsWith(t) - a.title.toLowerCase().startsWith(t) || byTitle(a, b)).slice(0, 200);
     const al = [...albums.values()].filter((a) => words.every((w) => `${a.title} ${a.artist}`.toLowerCase().includes(w)));
-    return head('Search') + (found.length ? (al.length ? `<div class="shelf" style="margin-bottom:12px">${al.slice(0, 12).map(card).join('')}</div>` : '') + `<div class="rows">${found.map((s) => row(s, 'found')).join('')}</div>` : `<div class="empty"><b>Nothing matches “${esc($('q').value.trim())}”</b>Try part of a title, an artist or an album.</div>`);
+    return (found.length ? (al.length ? `<div class="shelf" style="margin-bottom:12px">${al.slice(0, 12).map(card).join('')}</div>` : '') + `<div class="rows">${found.map((s) => row(s, 'found')).join('')}</div>` : `<div class="empty"><b>Nothing matches “${esc($('q').value.trim())}”</b>Try part of a title, an artist or an album.</div>`);
   },
 };
+/* The lists behind Library. Each is a page of its own. */
+const artistRows = (n) => { const m = new Map(); for (const s of all) m.set(s.artist, [...(m.get(s.artist) || []), s]); return `<div class="rows">${[...m].sort((a, b) => a[0].localeCompare(b[0])).slice(0, n).map(([a, l]) => `<div class="row" role="button" tabindex="0" data-go="${esc(artistId(a))}"><span class="art">${img(l[0].ak, 0, 'style="border-radius:50%"')}</span><div class="txt"><b class="cut">${esc(a)}</b><span class="cut">${many(l.length, 'song')}</span></div></div>`).join('')}</div>`; };
+function genreTiles() { const g = new Map(); for (const s of all) if (!g.has(s.genre || 'Other')) g.set(s.genre || 'Other', s); return `<div class="tiles">${[...g].slice(0, 60).map(([n, s]) => `<button class="tile" data-k="${esc(s.ak)}" data-go="${esc(genreId(n))}">${img(s.ak)}<b>${esc(n)}</b></button>`).join('')}</div>`; }
+const SUBS = {
+  songs: ['Songs', () => { const l = sorted(), b = (k, t) => `<button data-sort="${k}" aria-pressed="${saved.sort === k}">${t}</button>`; return `<div class="pair"><button class="pill fill" data-play="all">${I.play}Play</button><button class="pill" data-mix="all">${I.shuffle}Shuffle</button></div><div class="sorts">${b('title', 'Title')}${b('artist', 'Artist')}${b('new', 'Newest')}</div><div class="rows">${l.map((s) => row(s, 'all')).join('')}</div><div class="note">${many(l.length, 'song')}, ${length(l)}</div>`; }],
+  albums: ['Albums', () => `<div class="grid">${[...albums.values()].sort((a, b) => a.title.localeCompare(b.title)).map(card).join('')}</div>`],
+  lists: ['Playlists', () => `<div class="grid"><button class="post new" data-act="new-list"><span>${I.plus}New playlist</span></button>${[...saved.lists.map((u) => 'list-' + u.id), ...Object.keys(LISTS).map((k) => 'list-' + k)].map(post).join('')}</div>`],
+  artists: ['Artists', () => artistRows(5000)], genres: ['Genres', genreTiles],
+};
+const paintTiles = (v) => v.querySelectorAll('.tile[data-k]').forEach(async (e) => e.style.setProperty('--c', (await colours(e.dataset.k)).mid));
 let found = [];
 
 /* ---------- Moving between pages ---------- */
-const TABS = [['home', 'Home', I.home], ['songs', 'Songs', I.songs], ['albums', 'Albums', I.albums], ['lists', 'Playlists', I.lists], ['search', 'Search', I.search]];
+const TABS = [['home', 'Home', I.home], ['radio', 'Radio', I.radio], ['library', 'Library', I.library], ['explore', 'Explore', I.explore], ['search', 'Search', I.search]];
 let tab = 0, page = '', small = false, trail = ['home'];
 const view = () => $(page ? 'page' : TABS[tab][0]);
 const stale = new Set(TABS.map((t) => t[0]));
 /* Drawn while hidden, a page has no size yet, so posters are laid in once it shows. */
-function render(name) { const v = $(name), y = v.scrollTop; v.innerHTML = draw[name](); v.scrollTop = y; stale.delete(name); mark(v); }
-function dress(name) { hang($(name)); if (name === 'home' && all.length) void pageMelt($('h-poster'), (cur() || all[0]).ak); }
-function refresh() { index(); TABS.forEach((t) => stale.add(t[0])); if (page) group(page) ? void openPage(page, true) : back(); else { render(TABS[tab][0]); dress(TABS[tab][0]); } }
+function render(name) { const v = $(name), y = v.scrollTop; v.innerHTML = draw[name](); v.scrollTop = y; stale.delete(name); mark(v); paintTiles(v); }
+function dress(name) { hang($(name)); }
+function refresh() { index(); mixes = null; TABS.forEach((t) => stale.add(t[0])); if (page) SUBS[page] || group(page) ? void openPage(page, true) : back(); else { render(TABS[tab][0]); dress(TABS[tab][0]); } }
 function showTab(i) {
   const was = view(), name = TABS[i][0]; page = ''; tab = i; small = false;
-  const drawn = stale.has(name) || i === 3; if (drawn) render(name);
+  const drawn = stale.has(name); if (drawn) render(name);
   for (const v of document.querySelectorAll('.view')) v.hidden = v !== view();
-  if (drawn) dress(name); else if (!i) heroNow();
+  if (drawn) dress(name);
   if (view() !== was && !calm.matches) view().animate([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
   cells(); crown(); layout(); topFade();
 }
 let source = null;
 async function openPage(id, quiet) {
+  if (SUBS[id]) {
+    const p = $('page'), y = quiet ? p.scrollTop : 0, [name, body] = SUBS[id]; page = id; p.className = 'view plain'; for (const k of ['pd', 'pi', 'pt', 'pb']) p.style.removeProperty('--' + k);
+    p.innerHTML = `<h1 class="big-t">${name}</h1>` + (all.length ? body() : welcome()); for (const v of document.querySelectorAll('.view')) v.hidden = v !== p; hang(p); paintTiles(p); p.scrollTop = y; mark(p); crown(); topFade();
+    if (!quiet) { small = false; layout(); if (!calm.matches) p.animate([{ opacity: 0, transform: 'translateX(34px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' }); }
+    return;
+  }
   const g = group(id); if (!g) return go(TABS[tab][0]);
-  const p = $('page'), look = lookOf(id), k = faceOf(id, g), c = await theme(k, look), y = quiet ? p.scrollTop : 0, isAlbum = id.startsWith('album-'), n = g.songs.length, one = g.songs[0], pure = n && g.songs.every(isPure);
+  const p = $('page'), look = lookOf(id), k = faceOf(id, g), c = await theme(k, look), y = quiet ? p.scrollTop : 0, isAlbum = id.startsWith('album-'), n = g.songs.length, one = g.songs[0];
   page = id; p.className = 'view ' + (k && look.lay !== 'row' ? look.lay : 'base'); for (const [a, v] of [['pd', c.deep], ['pi', c.ink], ['pt', c.tint], ['pb', look.lay === 'side' ? c.ink : '#fff']]) p.style.setProperty('--' + a, v);
   const about = [isAlbum && g.genre, isAlbum && g.year, isAlbum ? n && `<span style="display:inline-flex;align-items:center;gap:3px">${kind(one)}</span>` : many(n, 'song')].filter(Boolean).join('<span>·</span>');
   const starred = n && g.songs.every((s) => isFav(s.id)), more = isAlbum ? [...albums.values()].filter((a) => a.key !== g.key) : [], same = more.filter((a) => a.artist === g.artist && a.artist !== 'Unknown artist');
   const keep = quiet && p.querySelector('.poster'), old = keep && keep.dataset.face === k + pic(k) ? keep : null;
   p.innerHTML = (k ? posterBox(k) + `<div style="height:${Math.round(topY() + side * (look.lay === 'mid' ? .955 : 1.035))}px"></div>` : '')
-    + `<div class="info" style="${lettering(look)}"><div class="words"><h1>${esc(g.title)}</h1>${g.artist ? `<button class="by cut" data-find="${esc(g.artist)}">${esc(g.artist)}</button>` : ''}<div class="sub">${about}</div></div>`
+    + `<div class="info" style="${lettering(look)}"><div class="words"><h1>${esc(g.title)}</h1>${g.artist ? `<button class="by cut" data-go="${esc(artistId(g.songs[0].artist))}">${esc(g.artist)}</button>` : ''}<div class="sub">${about}</div></div>`
     + (n ? `<div class="acts"><button class="ring star" data-act="fav-all" aria-label="Add all to favourites">${starred ? I.starred : I.star}</button><button class="ring down" data-act="covers" aria-label="Get the best cover">${I.down}</button><span class="gap"></span><button class="ring shuf" data-mix="${esc(id)}" aria-label="Shuffle">${I.shuffle}</button><button class="big" data-play="${esc(id)}" aria-label="Play">${I.play}</button><button class="go" data-play="${esc(id)}">${I.play}Play</button></div>` : '') + '</div>'
-    + (n ? `<div class="rows">${g.songs.map((s, i) => row(s, id, isAlbum ? { num: s.track || i + 1, time: 1, plain: 1, who: g.artist === 'Various artists' } : { time: 1, plain: 1 })).join('')}</div><div class="foot"><span>${many(n, 'song')}</span><span>${n > 9 ? length(g.songs) : time(g.songs.reduce((t, s) => t + (s.dur || 0), 0))}</span><small>${pure ? I.pure + 'Lossless' : I.bars + (isAlbum ? `${one.fmt || 'MP3'}${one.kbps ? ` ${one.kbps} kbps` : ''}` : one.fmt || 'MP3')}</small>${isAlbum && g.year ? `<small class="plain">${esc(g.year)} ${esc(g.artist)}</small>` : ''}</div>` : `<div class="empty"><b>No songs here yet</b>${g.list === 'favs' ? 'Tap the star on a song you love.' : g.list === 'most' ? 'Play a few songs and they show up here.' : 'Hold any song, then choose “Add to a playlist”.'}</div>`)
+    + (n ? `<div class="rows">${g.songs.map((s, i) => row(s, id, isAlbum ? { num: s.track || i + 1, time: 1, plain: 1, who: g.artist === 'Various artists' } : { time: 1, plain: 1 })).join('')}</div><div class="foot"><span>${many(n, 'song')}</span><span>${n > 9 ? length(g.songs) : time(g.songs.reduce((t, s) => t + (s.dur || 0), 0))}</span><small>${kind(one, isAlbum)}</small>${isAlbum && g.year ? `<small class="plain">${esc(g.year)} ${esc(g.artist)}</small>` : ''}</div>` : `<div class="empty"><b>No songs here yet</b>${g.list === 'favs' ? 'Tap the star on a song you love.' : g.list === 'most' ? 'Play a few songs and they show up here.' : 'Hold any song, then choose “Add to a playlist”.'}</div>`)
     + (more.length ? `<div class="more"><h2>${same.length ? 'More by ' + esc(g.artist) : 'More albums'}${I.into}</h2><div class="shelf">${(same.length ? same : more.sort((a, b) => b.added - a.added)).slice(0, 12).map(card).join('')}</div></div>` : '');
   for (const v of document.querySelectorAll('.view')) v.hidden = v !== p;
   const box = p.querySelector('.poster'); if (box) { if (old) { box.replaceWith(old); old.style.height = posterH() + 'px'; } const b = old || box; b.dataset.face = k + pic(k); void pageMelt(b, k, look); }
@@ -258,7 +297,8 @@ function fly(p) {
   } else p.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
   [...p.children].slice(2).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 40 + Math.min(i, 4) * 40, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' }));
 }
-const crown = () => { $('c-back').classList.toggle('off', !page); $('c-add').classList.toggle('off', !!page || !!shell); };
+const crown = () => { $('c-back').classList.toggle('off', !page); $('c-more').classList.toggle('off', !page || !!SUBS[page]); $('top').classList.toggle('off', !!page); $('top-t').textContent = TABS[tab][1]; };
+function myPhoto() { const k = 'look:me'; $('me').innerHTML = art.has(k) ? `<img alt="" src="${esc(pic(k))}">` : I.me; }
 function go(name, keep) {
   const t = TABS.findIndex((x) => x[0] === name);
   if (t >= 0 || keep) { try { history.replaceState(null, '', '#' + name); } catch { /* stays in the page */ } trail = [name]; route(name); }
@@ -270,28 +310,29 @@ function route(name) {
   if (sheet) { sheet.to = 0; wake(); }
   const t = TABS.findIndex((x) => x[0] === name);
   if (t >= 0) { if (t !== tab || page || $(name).hidden || stale.has(name)) showTab(t); }
-  else if (name !== page) void openPage(name);
+  else if (name !== page || $('page').hidden) void openPage(name);
 }
 addEventListener('hashchange', () => { const n = decodeURIComponent(location.hash.slice(1)) || 'home'; if (n === trail[trail.length - 2]) trail.pop(); else if (n !== trail[trail.length - 1]) trail.push(n); route(n); });
 /* ---------- Glass: the dock ---------- */
-const H = 60, h = 46, GAP = 8, LW = 112, LH = 76, PAD = 4;
-const G = { tabs: new Glass.Pill($('tabs'), H), side: new Glass.Pill($('side'), h), mini: new Glass.Pill($('mini'), h) };
-for (const id of ['c-back', 'c-add', 'c-more']) new Glass.Pill($(id), 42, { curve: '0.05 .19 .32 .42 .5 .56' }).size(42, 42);
-const lensGlass = new Glass.Lens($('lens'), LW, LH, { depth: 14, power: 17, split: .34 });
+/* Measured from the reference: bar 68, song bar 54, folded 46, 8 between them, a capsule 60 high. */
+const H = 68, h = 46, HM = 54, GAP = 8, LW = 108, LH = 84, PAD = 4;
+const G = { tabs: new Glass.Pill($('tabs'), H), side: new Glass.Pill($('side'), h), mini: new Glass.Pill($('mini'), HM) };
+for (const id of ['c-back', 'c-more']) new Glass.Pill($(id), 42, { curve: '0.05 .16 .27 .36 .43 .48', soft: 1.8 }).size(42, 42);
+const lensGlass = new Glass.Lens($('lens'), LW, LH, { depth: 13, power: 17, split: .42 });
 let W = 0, X = 0;
-const tw = spring(0, 380, 34), th = spring(H, 420, 36), ink = spring(1, 380, 34, .004), sx = spring(0, 380, 33), sw = spring(h, 360, 33), sa = spring(0, 520, 42, .004), mx = spring(0, 400, 33), my = spring(H + GAP, 360, 32), mw = spring(0, 400, 33), ma = spring(1, 380, 34, .004);
+const tw = spring(0, 380, 34), th = spring(H, 420, 36), ink = spring(1, 380, 34, .004), sx = spring(0, 380, 33), sw = spring(h, 360, 33), sa = spring(0, 520, 42, .004), mx = spring(0, 400, 33), my = spring(H + GAP, 360, 32), mw = spring(0, 400, 33), ma = spring(1, 380, 34, .004), mh = spring(HM, 380, 33);
 /* The drop of glass that marks a tab: where it is, how far it is lifted, and how it is stretched right now. */
 const lx = spring(0, 420, 27), up = spring(0, 480, 26, .004), drop = new Jelly(190, 9.5);
 let settle = 0, finger = -1;
 const cell = () => (W - PAD * 2) / 5, centre = (i) => PAD + (i + .5) * cell(), nearest = (x) => clamp(Math.floor((x - PAD) / cell()), 0, 4);
 $('ink').lastElementChild.innerHTML = $('zoom').firstElementChild.innerHTML = TABS.map((t) => `<div>${t[2]}<span>${t[1]}</span></div>`).join('');
 $('hit').innerHTML = TABS.map((t, i) => `<button role="tab" aria-label="${t[1]}" data-tab="${i}"></button>`).join('');
-function cells() { [...$('ink').lastElementChild.children].forEach((c, i) => c.classList.toggle('on', i === tab)); [...$('hit').children].forEach((c, i) => c.setAttribute('aria-selected', i === tab)); $('solo').innerHTML = TABS[tab === 4 ? lastTab : tab][2]; if (tab !== 4) lastTab = tab; }
+function cells() { for (const r of [$('ink').lastElementChild, $('zoom').firstElementChild]) [...r.children].forEach((c, i) => c.classList.toggle('on', i === tab)); [...$('hit').children].forEach((c, i) => c.setAttribute('aria-selected', i === tab)); $('solo').innerHTML = TABS[tab === 4 ? lastTab : tab][2]; if (tab !== 4) lastTab = tab; }
 let lastTab = 0;
 const mode = () => small ? 'small' : tab === 4 && !page ? 'search' : 'full';
 function layout(now) {
   const m = mode(), has = !!cur(), full = m === 'full';
-  const aim = [[tw, full ? W : h], [th, full ? H : h], [ink, full ? 1 : 0], [sx, m === 'search' ? h + GAP : W - h - (full ? 7 : 0)], [sw, m === 'search' ? W - h - GAP : h], [sa, full ? 0 : 1], [mx, m === 'small' ? h + GAP : 0], [my, full ? H + GAP : m === 'search' ? h + GAP : 0], [mw, m === 'small' ? W - (h + GAP) * 2 : W], [ma, has ? 1 : 0]];
+  const aim = [[tw, full ? W : h], [th, full ? H : h], [ink, full ? 1 : 0], [sx, m === 'search' ? h + GAP : W - h - (full ? 7 : 0)], [sw, m === 'search' ? W - h - GAP : h], [sa, full ? 0 : 1], [mx, m === 'small' ? h + GAP : 0], [my, full ? H + GAP : m === 'search' ? h + GAP : 0], [mw, m === 'small' ? W - (h + GAP) * 2 : W], [ma, has ? 1 : 0], [mh, m === 'small' ? h : HM]];
   if (full) lx.to = finger < 0 ? centre(tab) : lx.to; else up.to = 0;
   for (const [s, v] of aim) now ? s.jump(v) : s.to = v;
   if (now) lx.jump(centre(tab));
@@ -308,27 +349,27 @@ function drawDock() {
   drop.feel(Math.abs(lx.s) / 1500 * t);
   /* The whole bar gives way to the drop: it grows a little and leans with it. */
   const give = t * (7 + 9 * Math.max(0, drop.q.v)), lean = ((lx.v - W / 2) / W) * 12 * t, k = 1 + give / W, x0 = lean - give / 2;
-  G.tabs.size(clamp(tw.v, h, W + 6) + give, th.v + 3 * t); at($('tabs'), x0, down + 1.5 * t);
+  G.tabs.size(clamp(tw.v, h, W + 6) + give, th.v); at($('tabs'), x0, down);
   at($('ink'), x0, down - Math.min(0, th.v - H), k > 1.0005 ? ` scale(${k.toFixed(4)},1)` : ''); show($('ink'), smooth(.45, 1, i));
   show($('solo'), 1 - smooth(0, .55, i)); at($('solo'), 0, down);
   G.side.size(Math.max(h, sw.v), h); at($('side'), sx.v, down); show($('side'), clamp(sa.v, 0, 1));
   $('q').style.opacity = $('clear').style.opacity = smooth(150, 250, sw.v);
-  G.mini.size(Math.max(120, mw.v), h); at($('mini'), mx.v, -my.v); show($('mini'), clamp(ma.v, 0, 1) * (1 - smooth(.06, .2, away)));
-  const nx = smooth(W - 90, W - 20, mw.v), n = $('m-next'); n.style.opacity = nx; n.style.width = nx * 40 + 'px';
+  G.mini.size(Math.max(120, mw.v), mh.v); at($('mini'), mx.v, -my.v); { const k = clamp((mh.v - h) / (HM - h), 0, 1).toFixed(3); if ($('mini').dataset.k !== k) $('mini').style.setProperty('--k', $('mini').dataset.k = k); } show($('mini'), clamp(ma.v, 0, 1) * (1 - smooth(.06, .2, away)));
+  const nx = smooth(W - 90, W - 20, mw.v), n = $('m-next'); n.style.opacity = nx; n.style.width = nx * 42 + 'px';
   /* At rest: a soft dark capsule. Lifted: clear glass. One turns into the other. */
-  const fw = Math.min(cell() + 8, 92), rest = clamp(lx.v, PAD + fw / 2, W - PAD - fw / 2), cx = W / 2 + (mix(rest, lx.v, t) - W / 2) * k + lean, w = mix(fw, cell() * 1.42, u) * mix(1, drop.wide, t), v = mix(52, 60, u) * mix(1, 1 + (drop.tall - 1) * .5, t);
+  const fw = Math.min(cell(), 92), rest = clamp(lx.v, PAD + fw / 2, W - PAD - fw / 2), cx = W / 2 + (mix(rest, lx.v, t) - W / 2) * k + lean, w = mix(fw, cell() * 1.32, u) * mix(1, 1 + (drop.wide - 1) * .9, t), v = mix(60, 67, u) * mix(1, 1 + (drop.tall - 1) * .5, t);
   if ($('frost').dataset.w !== fw.toFixed(1)) $('frost').style.width = ($('frost').dataset.w = fw.toFixed(1)) + 'px';
-  at($('frost'), cx - fw / 2, down, ` scale(${(w / fw).toFixed(4)},${(v / 52).toFixed(4)})`); show($('frost'), clamp(1 - t * 1.25, 0, 1) * smooth(.55, 1, i));
+  at($('frost'), cx - fw / 2, down, ` scale(${(w / fw).toFixed(4)},${(v / 60).toFixed(4)})`); show($('frost'), clamp(1 - t * 1.25, 0, 1) * smooth(.55, 1, i));
   const on = u > .02 && i > .4, a = w / LW, b = v / LH;
   lensGlass.lift(on ? u : 0);
   if (on) {
-    const place = ` scale(${a.toFixed(4)},${b.toFixed(4)})`, z = mix(1, 1.09, t);
+    const place = ` scale(${a.toFixed(4)},${b.toFixed(4)})`, z = mix(1, 1.06, t);
     at($('lens'), cx - LW / 2, down, place); at($('zoom'), cx - LW / 2, down, place); $('lens').style.opacity = smooth(0, .3, u).toFixed(3);
     $('zoom').style.visibility = 'visible';
-    const m = (cx - x0) / k, c = $('zoom').firstElementChild, at0 = m - PAD; c.style.width = W - PAD * 2 + 'px'; c.style.transformOrigin = `${at0}px 30px`; c.style.transform = `translateX(${LW / 2 - at0}px) scale(${(z * k / a).toFixed(4)},${(z / b).toFixed(4)})`;
+    const m = (cx - x0) / k, c = $('zoom').firstElementChild, at0 = m - PAD; c.style.width = W - PAD * 2 + 'px'; c.style.transformOrigin = `${at0}px 34px`; c.style.transform = `translateX(${LW / 2 - at0}px) scale(${(z * k / a).toFixed(4)},${(z / b).toFixed(4)})`;
     /* What the drop covers is cut out of the normal row, so no icon shows twice. */
-    const rx = w / 2 / k, ry = v / 2, q = Math.min(rx, ry), l = m - rx, r = m + rx, o = 30 - ry, e = 30 + ry;
-    $('ink').style.clipPath = `path(evenodd,"M-20 -20H${W + 20}V80H-20ZM${(l + q).toFixed(1)} ${o.toFixed(1)}H${(r - q).toFixed(1)}A${q.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(r - q).toFixed(1)} ${e.toFixed(1)}H${(l + q).toFixed(1)}A${q.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(l + q).toFixed(1)} ${o.toFixed(1)}Z")`; holed = true;
+    const rx = w / 2 / k, ry = v / 2, q = Math.min(rx, ry), l = m - rx, r = m + rx, o = 34 - ry, e = 34 + ry;
+    $('ink').style.clipPath = `path(evenodd,"M-20 -20H${W + 20}V90H-20ZM${(l + q).toFixed(1)} ${o.toFixed(1)}H${(r - q).toFixed(1)}A${q.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(r - q).toFixed(1)} ${e.toFixed(1)}H${(l + q).toFixed(1)}A${q.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(l + q).toFixed(1)} ${o.toFixed(1)}Z")`; holed = true;
     $('glow').style.opacity = t;
   } else if (holed) { holed = false; $('ink').style.clipPath = ''; $('zoom').style.visibility = 'hidden'; $('glow').style.opacity = 0; }
 }
@@ -360,7 +401,7 @@ frames.add((dt, now) => {
   hit.addEventListener('pointerup', end); hit.addEventListener('pointercancel', end);
   hit.addEventListener('click', (e) => { if (!e.detail && e.target.dataset.tab) go(TABS[+e.target.dataset.tab][0]); });
 }
-$('solo').onclick = () => { if (page) go(TABS[tab][0]); else if (small) { small = false; layout(); } else go(TABS[lastTab][0]); };
+$('solo').onclick = () => { if (page && !SUBS[page]) go(TABS[tab][0]); else if (small) { small = false; layout(); } else go(TABS[lastTab][0]); };
 $('side').addEventListener('click', () => { if (mode() === 'small') { if (tab === 4 && !page) { small = false; layout(); } else go('search'); setTimeout(() => $('q').focus(), 60); } });
 $('q').addEventListener('input', () => { $('clear').hidden = !$('q').value; render('search'); $('search').scrollTop = 0; });
 $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('q').blur(); });
@@ -368,11 +409,11 @@ $('clear').onclick = (e) => { e.preventDefault(); $('q').value = ''; $('clear').
 
 /* Scrolling down folds the dock into one row; scrolling up opens it again. */
 let run = 0, wasY = 0, wasView = null;
-function topFade() { const v = view(), y = v.scrollTop, art = page || !tab; $('fade').classList.toggle('on', art && v.querySelector('.poster') ? y > side * .84 : y > 30); $('fade').style.setProperty('--fd', page ? $('page').style.getPropertyValue('--pd') : tab ? 'var(--deep)' : y > side * 1.7 ? 'var(--bg)' : 'var(--deep)'); }
+function topFade() { const v = view(), art = page && !SUBS[page]; $('fade').classList.toggle('off', !!(art && v.querySelector('.poster') && v.scrollTop < side * .5)); $('fade').style.setProperty('--fd', art ? $('page').style.getPropertyValue('--pd') || '#000' : '#000'); }
 document.addEventListener('scroll', (e) => {
   const v = e.target; if (!v.classList?.contains('view') || v !== view()) return;
   const y = v.scrollTop, d = v === wasView ? y - wasY : 0; wasView = v; wasY = y; topFade();
-  if (page) return;
+  if (page && !SUBS[page]) return;
   run = d * run > 0 ? run + d : d;
   const max = v.scrollHeight - v.clientHeight, want = y < 24 ? false : run > 22 && max > 160 ? true : run < -40 && y < max - 8 ? false : small;
   if (want !== small && finger < 0) { small = want; layout(); }
@@ -390,13 +431,14 @@ class PhoneSound extends EventTarget {
 }
 const sound = shell ? new PhoneSound() : new Audio(); if (!shell) sound.preload = 'metadata';
 let queue = [], pos = -1, order = [], playingUrl = '', counted = false, sleepAt = 0, sleepEnd = false;
+const heardNow = (s) => { saved.recent = [s.ak, ...saved.recent.filter((k) => k !== s.ak)].slice(0, 20); mixes = null; if (tab || page) stale.add('home'); };
 const cur = () => songs.get(queue[pos]);
 const mixUp = (l) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } return l; };
 async function urlOf(s) { if (s.src) return s.src; const f = loose.get(s.id) || await DB.run('files', 'readonly', (t) => t.get(s.id)).catch(() => null); return f ? URL.createObjectURL(f) : ''; }
 let sent = '';
 async function load(play, from = 0) {
   const s = cur(); if (!s) return;
-  counted = false; remember(from, true); void face(s); layout(); if (shell && saved.online) findCover(s.ak, true);
+  counted = false; remember(from, true); void face(s); layout(); heardNow(s); if (shell && saved.online) findCover(s.ak, true);
   if (shell) {
     const list = queue.join('\n'); sound.src = s.id; sound.t = from; sound.at = performance.now(); sound.duration = s.dur;
     if (list === sent) shell.jump(pos, Math.round(from * 1000), !!play); else { sent = list; shell.load(list, pos, Math.round(from * 1000), !!play); }
@@ -418,7 +460,7 @@ window.__sound = (m) => {
   if (!m.n) { if (sound.src) { sound.t = sound.currentTime; sound.src = ''; sound.on = false; sent = ''; sound.dispatchEvent(new Event('pause')); } return; }
   if (queue[m.i] !== m.id) { const i = queue.indexOf(m.id); if (i < 0) return; m.i = i; }
   const moved = m.i !== pos; pos = m.i; sound.src = m.id; sound.hear(m);
-  if (moved) { remember(m.t); void face(cur()); if (saved.online) findCover(cur().ak, true); }
+  if (moved) { remember(m.t); void face(cur()); heardNow(cur()); if (saved.online) findCover(cur().ak, true); }
   if (m.slept) { sleepAt = 0; sleepEnd = false; buttons(); }
   if (m.bad) toast('One file could not be played');
   for (const id of JSON.parse(shell.heard())) saved.plays[id] = (saved.plays[id] || 0) + 1;
@@ -428,8 +470,8 @@ function remember(t, loading) { if (shell && sent && !loading && queue.join('\n'
 let faceJob = 0;
 async function face(s) {
   const job = ++faceJob; $('m-title').textContent = $('p-title').textContent = $('s-title').textContent = s.title; $('m-artist').textContent = $('p-artist').textContent = $('s-artist').textContent = s.artist;
-  $('m-art').src = $('s-img').src = pic(s.ak); $('p-kind').innerHTML = isPure(s) ? I.pure + 'Lossless' : I.bars + (s.fmt || 'MP3') + (s.kbps ? ` ${s.kbps}` : '');
-  $('p-img').src = pic(s.ak, 1); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) void sing(s);
+  $('m-art').src = $('s-img').src = pic(s.ak); $('p-kind').innerHTML = kind(s, true);
+  $('p-img').src = pic(s.ak, 1); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) { void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {}); }
   if (!shell && 'mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || '', artwork: [{ src: new URL(pic(s.ak, 1), location.href).href, sizes: '512x512' }] });
   const c = await colours(s.ak); if (job !== faceJob) return;
   const r = document.documentElement.style; r.setProperty('--tint', c.tint); r.setProperty('--deep', c.deep); r.setProperty('--ink', c.ink); $('player').style.setProperty('--pl', c.deep);
@@ -447,7 +489,7 @@ async function wear(k) {
 function buttons() {
   const on = !sound.paused, s = cur(), set = (id, html, name) => { if ($(id).dataset.k !== name) { $(id).dataset.k = name; $(id).innerHTML = html; $(id).setAttribute('aria-label', name); } };
   set('m-play', on ? I.pause : I.play, on ? 'Pause' : 'Play'); set('p-play', on ? I.pause : I.play, on ? 'Pause' : 'Play');
-  if (s) set('p-fav', isFav(s.id) ? I.starred : I.star, isFav(s.id) ? 'Remove from favourites' : 'Add to favourites');
+  if (s) for (const f of ['p-fav', 's-fav']) set(f, isFav(s.id) ? I.starred : I.star, isFav(s.id) ? 'Remove from favourites' : 'Add to favourites');
   $('p-shuffle').setAttribute('aria-pressed', saved.shuffle); $('p-next').classList.toggle('end', pos + 1 >= queue.length && saved.repeat !== 1); $('p-prev').classList.toggle('end', pos < 1 && queue.length < 2);
   document.body.classList.toggle('playing', on); if (!shell && 'mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
 }
@@ -473,34 +515,122 @@ setInterval(() => { if (!document.hidden && !page && !tab && !sheet.to && !calm.
 let beating = 0; function beat() { if (!beating && !sound.paused && sheet.v > .5) { const f = () => { clock(); follow(); beating = !sound.paused && sheet.v > .5 && !document.hidden ? requestAnimationFrame(f) : 0; }; beating = requestAnimationFrame(f); } }
 $('seek').addEventListener('keydown', (e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { jumpTo(clamp(sound.currentTime + d, 0, total())); e.preventDefault(); } });
 
-/* ---------- Lyrics: from the song's own file, or typed in by the person ---------- */
-let song = '', timed = null, at1 = -1, handsOff = 0;
-const LRC = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
-function parse(text) { const out = []; for (const l of text.split('\n')) { const m = [...l.matchAll(LRC)]; if (!m.length) continue; const t = l.replace(LRC, '').replace(/<\d+:\d+[.:]\d+>/g, '').trim(); for (const x of m) out.push({ t: +x[1] * 60 + +x[2] + (x[3] ? +('.' + x[3]) : 0), text: t }); } return out.length > 1 ? out.sort((a, b) => a.t - b.t) : null; }
-async function lyricsOf(s) {
-  const own = await DB.run('art', 'readonly', (t) => t.get('words:' + s.id)).catch(() => null); if (own) return { words: own, timed: parse(own) };
+/* ---------- Lyrics: from the song's own file, typed in by the person, or found online by song name ---------- */
+let song = '', timed = null, at1 = -2, handsOff = 0, lines = [], tops = [], hand = 0, quietAt = 0;
+const LRC = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g, WORD = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g, secs = (m) => +m[1] * 60 + +m[2] + (m[3] ? +('.' + m[3]) : 0);
+function parse(text) {
+  const out = [];
+  for (const l of text.split('\n')) {
+    const m = [...l.matchAll(LRC)]; if (!m.length) continue; const raw = l.replace(LRC, '').trim(), marks = [...raw.matchAll(WORD)], line = raw.replace(WORD, '').replace(/\s+/g, ' ').trim();
+    /* Some files give every single word its time. */
+    let own = null; if (marks.length > 1) { own = []; marks.forEach((x, i) => { const w = raw.slice(x.index + x[0].length, marks[i + 1]?.index ?? raw.length); if (w.trim()) own.push({ w, t: secs(x), e: marks[i + 1] ? secs(marks[i + 1]) : 0 }); }); }
+    for (const x of m) out.push({ t: secs(x), text: line, own: m.length === 1 ? own : null });
+  }
+  return out.length > 1 ? out.sort((a, b) => a.t - b.t) : null;
+}
+/* How long a word takes to sing, roughly: by its letters, without counting the signs above and below Hindi letters. */
+const heft = (w) => { const n = [...w].filter((c) => /[\p{L}\p{N}]/u.test(c)).length; return n ? 1 + n * .55 : .3; };
+/* Lines with times become lines with timed words. A long wait gets three dots, as in the reference. */
+function stage(l, end) {
+  const out = []; if (l[0].t > 5) out.push({ t: .4, e: l[0].t - .35, dots: true });
+  l.forEach((x, i) => {
+    const next = l[i + 1]?.t ?? Math.max(end || 0, x.t + 6); if (!x.text) { if (next - x.t > 4.500) out.push({ t: x.t, e: next - .35, dots: true }); return; }
+    const parts = x.own ? x.own.map((o) => o.w) : x.text.match(/\S+\s*/g) || [x.text], sum = parts.reduce((n, w) => n + heft(w), 0), room = Math.max(.35, next - x.t), sung = x.own ? 0 : Math.min(room * .94, sum * .30 + .5); let t = x.t;
+    const words = x.own ? x.own.map((o, k) => ({ w: o.w, t: o.t, e: o.e || x.own[k + 1]?.t || Math.min(next, o.t + .6) })) : parts.map((w) => { const d = sung * heft(w) / sum, r = { w, t, e: t + d }; t += d; return r; });
+    const e = words[words.length - 1].e; out.push({ t: x.t, e, words }); if (next - e > 7 && l[i + 1]?.text) out.push({ t: e + 1, e: next - .35, dots: true });
+  });
+  return out;
+}
+/* The app asks the internet; the page may not. Only the lyrics library can be asked. */
+const asked = new Map(); let askNo = 0; window.__got = (n, ok, text) => { asked.get(n)?.(ok ? text : ok === false ? null : ''); asked.delete(n); };
+const net = (url) => new Promise((done) => { if (!shell?.get) { done(null); return; } const n = ++askNo; asked.set(n, done); shell.get(n, url); setTimeout(() => { if (asked.delete(n)) done(null); }, 25000); });
+const bare = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)|\[.*?\]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+const near = (a, b) => { a = bare(a); b = bare(b); if (!a || !b) return 0; if (a.replace(/ /g, '') === b.replace(/ /g, '')) return 1; const x = new Set(a.split(' ')), y = new Set(b.split(' ')), n = [...x].filter((w) => y.has(w)).length; return Math.max(n / new Set([...x, ...y]).size, a.includes(b) || b.includes(a) ? .7 : 0); };
+async function lookUp(s) {
+  const w = wanted({ key: s.ak, songs: [s], artist: s.artist }), q = (o) => Object.entries(o).filter((x) => x[1]).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'), base = 'https://lrclib.net/api/';
+  const good = (r) => { const off = r.duration && s.dur ? Math.abs(r.duration - s.dur) : 5, t = near(r.trackName, w.t), a = w.a ? near(r.artistName, w.a) : .5; return t < .5 || (w.a && a < .3) || off > 20 || !(r.syncedLyrics || r.plainLyrics) ? 0 : t * 3 + a * 2 + (r.syncedLyrics && off < 8 ? 4 : 0) - off * .18; };
+  const first = w.a && await net(base + 'get?' + q({ track_name: w.t, artist_name: w.a, album_name: w.al, duration: Math.round(s.dur || 0) })); if (first === null && w.a) return 'offline';
+  let list = []; try { if (first) list = [JSON.parse(first)]; } catch { /* asked again below */ }
+  if (!list[0]?.syncedLyrics) for (const u of [q({ track_name: w.t, artist_name: w.a }), 'q=' + encodeURIComponent(`${w.t} ${w.a}`.trim()), w.a ? 'q=' + encodeURIComponent(w.t) : '']) {
+    if (!u) continue; const r = await net(base + 'search?' + u); if (r === null) return 'offline'; try { if (r) list.push(...JSON.parse(r)); } catch { /* the next one */ } if (list.some((x) => x.syncedLyrics && good(x) > 5)) break;
+  }
+  const best = list.map((r) => [good(r), r]).sort((a, b) => b[0] - a[0])[0]; if (!best || !best[0]) return null;
+  const r = best[1], off = Math.abs((r.duration || 0) - (s.dur || 0)); return { words: r.plainLyrics || String(r.syncedLyrics).replace(LRC, '').trim(), sync: off < 8 ? r.syncedLyrics || '' : '' };
+}
+const keepWords = (id, v) => DB.run('art', 'readwrite', (x) => v ? x.put(v, 'words:' + id) : x.delete('words:' + id));
+async function lyricsOf(s, again) {
+  const own = await DB.run('art', 'readonly', (t) => t.get('words:' + s.id)).catch(() => null);
+  if (typeof own === 'string') return { words: own, timed: parse(own) }; if (own?.words) return { words: own.words, timed: parse(own.sync || '') };
   let b = null;
   try {
     if (shell) { const r = await fetch('head/' + s.id.slice(2)); if (r.ok) b = await r.arrayBuffer(); }
-    else if (!s.sample) { const f = loose.get(s.id) || await DB.run('files', 'readonly', (t) => t.get(s.id)); if (f) { const n = new Uint8Array(await f.slice(0, 10).arrayBuffer()); b = await f.slice(0, 10 + ((n[6] & 127) << 21 | (n[7] & 127) << 14 | (n[8] & 127) << 7 | n[9] & 127)).arrayBuffer(); } }
+    else if (s.sample) { const d = DEMO[s.id]; return d ? { words: d, timed: parse(d) } : null; }
+    else { const f = loose.get(s.id) || await DB.run('files', 'readonly', (t) => t.get(s.id)); if (f) { const n = new Uint8Array(await f.slice(0, 10).arrayBuffer()); b = await f.slice(0, 10 + ((n[6] & 127) << 21 | (n[7] & 127) << 14 | (n[8] & 127) << 7 | n[9] & 127)).arrayBuffer(); } }
   } catch { /* none */ }
-  const w = b && b.byteLength > 20 && Tags.words(new Uint8Array(b)); return w ? { words: w.words, timed: w.timed || parse(w.words || '') } : null;
+  const w = b && b.byteLength > 20 && Tags.words(new Uint8Array(b)), inFile = w && { words: w.words, timed: w.timed || parse(w.words || '') }; if (inFile?.timed) return inFile;
+  if (saved.songwords && (again || !own?.none || Date.now() - own.none > 3 * 864e5)) { const r = await lookUp(s); if (r === 'offline') return inFile || 'offline'; await keepWords(s.id, r || { none: Date.now() }).catch(() => {}); if (r) return { words: r.words, timed: parse(r.sync) }; }
+  return inFile || null;
 }
-async function sing(s) {
-  if (song === s.id) return; song = s.id; timed = null; at1 = -1; const el = $('p-words'); el.innerHTML = ''; const l = await lyricsOf(s); if (song !== s.id) return;
-  timed = l?.timed || null; el.classList.toggle('plain', !timed); el.scrollTop = 0;
-  el.innerHTML = timed ? timed.map((x, i) => `<p data-line="${i}">${esc(x.text) || '♪'}</p>`).join('') : l?.words ? l.words.split('\n').map((x) => `<p>${esc(x) || '&nbsp;'}</p>`).join('') : `<p class="none"><b>No lyrics in this file</b>You can paste them once and VORTX keeps them. Lines that start with a time like [00:12.50] light up with the song.<button class="pill" data-act="paste">Add lyrics</button></p>`;
-  follow(true);
+async function sing(s, again) {
+  if (song === s.id && !again) return; song = s.id; timed = null; at1 = -2; lines = []; hand = 0; const el = $('p-words'); el.classList.remove('hand'); quiet(false);
+  el.innerHTML = '<div class="none"><i><u></u><u></u><u></u></i></div>'; const l = await lyricsOf(s, again); if (song !== s.id) return;
+  if (l?.timed) {
+    timed = stage(l.timed, s.dur); el.innerHTML = `<div>${timed.map((x, i) => x.dots ? `<p class="ln dots" data-line="${i}"><i></i><i></i><i></i></p>` : `<p class="ln" data-line="${i}">${x.words.map((w) => `<s>${esc(w.w)}</s>`).join('')}</p>`).join('')}</div>`;
+    lines = [...el.firstChild.children]; measure2(); follow(true);
+  } else if (l?.words) el.innerHTML = `<div class="plain">${esc(l.words)}</div>`;
+  else el.innerHTML = `<div class="none"><b>${l === 'offline' ? 'No internet' : 'No lyrics found'}</b>${l === 'offline' ? 'Lyrics are looked up once and then stay on your phone.' : shell ? 'You can look again, or paste them yourself.' : 'In the Android app they are looked up by song name. Here you can paste them.'}<div style="display:flex;gap:10px">${shell ? '<button class="pill" data-act="words-again">Look again</button>' : ''}<button class="pill" data-act="paste">Paste</button></div></div>`;
 }
+function measure2() { let y = 0; tops = lines.map((p) => { const t = y; y += p.offsetHeight; return t; }); }
+/* Every line has its own place. A new line pulls the others after it, each a little later than the one before. */
+const anchor = () => document.body.classList.contains('quiet') ? .49 : .30;
+function set3(jump) {
+  if (!lines.length) return; const i = Math.max(0, at1), off = vh * anchor() - tops[i] + hand, byHand = $('p-words').classList.contains('hand');
+  lines.forEach((p, n) => {
+    const d = n - i, y = off + tops[n], far = y < -220 || y > vh + 120, st = p.style; p.classList.toggle('far', far && Math.abs(d) > 3);
+    st.transition = jump || calm.matches ? 'opacity .3s' : byHand ? 'opacity .3s' : `transform .72s cubic-bezier(.22,1,.32,1) ${clamp(d + 2, 0, 9) * 38}ms,opacity .5s,filter .5s`;
+    st.transform = `translate3d(0,${y.toFixed(1)}px,0)`; const b = Math.abs(d); st.filter = d === 0 || byHand ? '' : `blur(${Math.min(4.200, d < 0 ? .35 + b * .55 : .5 + b * .42).toFixed(2)}px)`;
+    p.classList.toggle('was', d < 0); if (d > 1 && !byHand) st.opacity = Math.max(.07, .17 - d * .012); else st.opacity = '';
+  });
+}
+let lit = [];
 function follow(now) {
-  if (!timed || !document.body.classList.contains('words')) return; const t = place() + .15; let i = timed.length - 1; while (i >= 0 && timed[i].t > t) i--;
-  if (i === at1 && !now) return; const el = $('p-words'); el.children[at1]?.classList.remove('now'); at1 = i; const p = el.children[Math.max(0, i)]; if (i >= 0) p.classList.add('now');
-  if (p && performance.now() > handsOff) el.scrollTo({ top: p.offsetTop - vh * .28, behavior: now || calm.matches ? 'auto' : 'smooth' });
+  if (!timed || !lines.length || !document.body.classList.contains('words')) return; const t = place(); let i = timed.length - 1; while (i >= 0 && timed[i].t > t + .12) i--;
+  if (i !== at1 || now) {
+    lines[at1]?.classList.remove('now'); at1 = i; const p = lines[i]; if (p) p.classList.add('now'); lit = p && !timed[i].dots ? [...p.children] : [];
+    lit.forEach((w) => w.style.setProperty('--w', 0)); if (performance.now() > handsOff) { hand = 0; $('p-words').classList.remove('hand'); set3(now === true); }
+  }
+  const x = timed[i]; if (!x) return;
+  if (x.dots) { const p = clamp((t - x.t) / (x.e - x.t), 0, 1) * 3; [...lines[i].children].forEach((d, n) => d.style.setProperty('--w', clamp(p - n, 0, 1).toFixed(2))); return; }
+  x.words.forEach((w, n) => { const v = clamp((t - w.t) / Math.max(.05, w.e - w.t), 0, 1).toFixed(3); if (lit[n] && lit[n].dataset.v !== v) { lit[n].dataset.v = v; lit[n].style.setProperty('--w', v); } });
 }
-for (const e of ['touchmove', 'wheel']) $('p-words').addEventListener(e, () => { handsOff = performance.now() + 3500; }, { passive: true });
-$('p-words').addEventListener('click', (e) => { const p = e.target.closest('[data-line]'); if (p && timed) { handsOff = 0; jumpTo(timed[+p.dataset.line].t); if (sound.paused) void start(); follow(); } });
-function words(on) { document.body.classList.toggle('words', on); $('p-lyrics').setAttribute('aria-pressed', on); if (on && cur()) { song = ''; void sing(cur()); } }
-function paste() { const s = cur(); if (!s) return; ask(`<h3>Lyrics</h3><textarea class="wordbox" id="word-box" placeholder="Paste the lyrics of “${esc(s.title)}” here" aria-label="Lyrics"></textarea><div class="pair"><button class="pill" data-do="no">Cancel</button><button class="pill fill" data-do="ok">Save</button></div>`, (a) => { if (a === 'ok') { const t = $('word-box').value.replace(/\r/g, '').trim(); void DB.run('art', 'readwrite', (x) => t ? x.put(t, 'words:' + s.id) : x.delete('words:' + s.id)).then(() => { song = ''; words(true); toast(t ? 'Lyrics saved' : 'Lyrics removed'); }, () => toast('Could not save here')); } shut(); }); void lyricsOf(s).then((l) => { if (l && $('word-box')) $('word-box').value = l.words || l.timed.map((x) => `[${String(x.t / 60 | 0).padStart(2, '0')}:${(x.t % 60).toFixed(2).padStart(5, '0')}]${x.text}`).join('\n'); }); }
+/* Left alone for a moment, the buttons go and the words have the screen. */
+function quiet(on) { const c = document.body.classList; if (c.contains('quiet') === on) return; c.toggle('quiet', on); if (timed) set3(); }
+function awake() { quietAt = performance.now() + 4200; if (document.body.classList.contains('words')) quiet(false); }
+setInterval(() => { const c = document.body.classList; if (c.contains('words') && timed && !sound.paused && !c.contains('sheeted') && scrub < 0 && performance.now() > quietAt && performance.now() > handsOff) quiet(true); if (handsOff && performance.now() > handsOff) { handsOff = 0; hand = 0; $('p-words').classList.remove('hand'); set3(); } }, 300);
+{ /* A finger on the words moves them; let go and they fly on, then come back to the song. A tap on a line jumps there. */
+  const el = $('p-words'); let id = -1, y0 = 0, h0 = 0, on = false, vel = 0, ly = 0, lt = 0, fly2 = 0;
+  const lim = () => { if (!tops.length) return; const top = -tops[Math.max(0, at1)] , a = tops[Math.max(0, at1)], z = a - tops[tops.length - 1]; hand = clamp(hand, z, -top); };
+  el.addEventListener('pointerdown', (e) => { if (!timed || e.target.closest('button')) return; id = e.pointerId; y0 = ly = e.clientY; lt = e.timeStamp; h0 = hand; on = false; vel = 0; cancelAnimationFrame(fly2); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const d = e.clientY - y0; if (!on && Math.abs(d) < 8) return; if (!on) { on = true; el.setPointerCapture(id); el.classList.add('hand'); } const dt = e.timeStamp - lt; if (dt > 6) { vel = mix(vel, (e.clientY - ly) / dt, .6); ly = e.clientY; lt = e.timeStamp; } hand = h0 + d; lim(); handsOff = performance.now() + 3600; set3(true); });
+  const end = (e) => {
+    if (e.pointerId !== id) return; id = -1;
+    if (on) { const f = () => { vel *= .955; hand += vel * 16; lim(); set3(true); handsOff = performance.now() + 3200; if (Math.abs(vel) > .03) fly2 = requestAnimationFrame(f); }; if (Math.abs(vel) > .1) fly2 = requestAnimationFrame(f); return; }
+    if (e.type !== 'pointerup') return; const was = document.body.classList.contains('quiet'); awake(); const p = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList?.contains('ln')); if (!p || was && !p.textContent) return;
+    if (was) return; p.classList.add('tap'); setTimeout(() => p.classList.remove('tap'), 260); tickle(6); handsOff = 0; hand = 0; el.classList.remove('hand'); jumpTo(Math.max(0, timed[+p.dataset.line].t)); if (sound.paused) void start(); follow();
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+$('player').addEventListener('pointerdown', awake, true);
+/* The cover shrinks into the corner when the words come, and grows back when they go. */
+function words(on) {
+  const c = document.body.classList; if (c.contains('words') === on) return; const im = $('s-img'), s = cur(); c.toggle('words', on); $('p-lyrics').setAttribute('aria-pressed', on); if (!on) { quiet(false); return; }
+  quietAt = performance.now() + 5200; if (!s) return; song = ''; void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {});
+  const b = im.getBoundingClientRect(); if (!calm.matches && !wide && b.width) im.animate([{ transform: `translate(${-b.left}px,${artY - b.top}px) scale(${vw / b.width})`, transformOrigin: '0 0', borderRadius: '0px', opacity: .9 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.22,1.02,.3,1)' });
+}
+function paste() { const s = cur(); if (!s) return; ask(`<h3>Lyrics</h3><textarea class="wordbox" id="word-box" placeholder="Paste the lyrics of “${esc(s.title)}” here" aria-label="Lyrics"></textarea><div class="pair"><button class="pill" data-do="no">Cancel</button><button class="pill fill" data-do="ok">Save</button></div>`, (a) => { if (a === 'ok') { const t = $('word-box').value.replace(/\r/g, '').trim(); void keepWords(s.id, t).then(() => { song = ''; words(true); void sing(s, false); toast(t ? 'Lyrics saved' : 'Lyrics removed'); }, () => toast('Could not save here')); } shut(); }); void DB.run('art', 'readonly', (t) => t.get('words:' + s.id)).then((l) => { if (l && $('word-box')) $('word-box').value = typeof l === 'string' ? l : l.sync || l.words || ''; }).catch(() => {}); }
+function wordsMenu() { const s = cur(); if (!s) return; ask(`<h3>Lyrics</h3><div class="body">${shell ? opt('again', I.search, 'Look them up again') : ''}${opt('paste', I.words, 'Paste or change them')}${opt('gone', I.cross, 'Remove them')}</div>`, (a) => { shut(); if (a === 'paste') setTimeout(paste, 60); else void keepWords(s.id, null).catch(() => {}).then(() => sing(s, a === 'again')); }); }
+/* A few lines written for VORTX, so the web version has something to show. */
+const DEMO = { 's-umbrella-season': '[00:01.00]Clouds are parking on my street\n[00:04.80]Counting drops between two beats\n[00:08.90]Your umbrella, half for me\n[00:13.10]Tea is hot and roads are free\n[00:17.60]Let it pour, let it play\n[00:21.40]Every puddle knows our way\n[00:25.80]Season, season, stay a little more\n[00:31.20]Leave your colours by the door\n[00:36.40]\n[00:43.00]Let it pour, let it play\n[00:47.20]We were never going to stay dry anyway' };
 
 /* ---------- The big player grows out of the mini player ---------- */
 const sheet = spring(0, 300, 32, .0008);
@@ -513,16 +643,16 @@ function drawPlayer() {
   if (vis !== shown) { shown = vis; el.style.visibility = vis ? 'visible' : 'hidden'; el.setAttribute('aria-hidden', !vis); if (vis) { clock(); beat(); } else words(false); }
   /* Nothing behind a full player is drawn. */
   const cover = p > .998 && sheet.to === 1 ? 'hidden' : ''; if ($('views').style.visibility !== cover) { $('views').style.visibility = $('dock').style.visibility = $('crown').style.visibility = cover; $('dock').style.display = $('crown').style.display = $('fade').style.display = cover ? 'none' : ''; }
-  if (!vis) return;
-  const q = Math.min(1, p), l = X + mx.v, t = vh - inset - my.v - h, r = vw - l - mw.v, b = vh - t - h, sl = l * (1 - q), st = t * (1 - q), size = 1 - (l + r) * (1 - q) / vw;
-  el.style.clipPath = q > .999 ? 'none' : `inset(${st.toFixed(1)}px ${(r * (1 - q)).toFixed(1)}px ${(Math.max(0, b * (1 - q))).toFixed(1)}px ${sl.toFixed(1)}px round ${mix(23, 40, smooth(0, .3, q)) * (q > .94 ? (1 - q) / .06 : 1)}px)`;
+  if (!vis) return; if (p > .5) beat();
+  const q = Math.min(1, p), l = X + mx.v, t = vh - inset - my.v - mh.v, r = vw - l - mw.v, b = vh - t - mh.v, sl = l * (1 - q), st = t * (1 - q), size = 1 - (l + r) * (1 - q) / vw;
+  el.style.clipPath = q > .999 ? 'none' : `inset(${st.toFixed(1)}px ${(r * (1 - q)).toFixed(1)}px ${(Math.max(0, b * (1 - q))).toFixed(1)}px ${sl.toFixed(1)}px round ${mix(mh.v / 2, 40, smooth(0, .3, q)) * (q > .94 ? (1 - q) / .06 : 1)}px)`;
   el.style.opacity = smooth(0, .12, q);
   /* The poster is one card that grows. The small cover flies onto its own place in it and melts in. */
   const at2 = q > .999 ? '' : `translate3d(${sl.toFixed(2)}px,${st.toFixed(2)}px,0) scale(${size.toFixed(5)})`; for (const c of el.querySelectorAll('canvas.poster')) c.style.transform = at2;
-  const k = wide ? q : smooth(0, .26, q), s0 = 30 / artH, s = mix(s0, wide ? 1 : size, k), cut = (artW - artH) / 2 * (1 - k), a = $('p-art');
-  const ax = mix(sl + 13 - cut * s, wide ? artX : sl, k), ay = mix(st + 8, wide ? artY : st + artY * size, k), seen = wide ? 1 : 1 - smooth(.24, .5, q);
+  const mk = clamp((mh.v - h) / (HM - h), 0, 1), ms = 30 + 8 * mk, k = wide ? q : smooth(0, .26, q), s0 = ms / artH, s = mix(s0, wide ? 1 : size, k), cut = (artW - artH) / 2 * (1 - k), a = $('p-art');
+  const ax = mix(sl + 8 + 4 * mk - cut * s, wide ? artX : sl, k), ay = mix(st + (mh.v - ms) / 2, wide ? artY : st + artY * size, k), seen = wide ? 1 : 1 - smooth(.24, .5, q);
   a.style.opacity = seen.toFixed(3); a.style.visibility = seen > .01 ? 'visible' : 'hidden';
-  if (seen > .01) { a.style.transform = `translate3d(${ax.toFixed(2)}px,${ay.toFixed(2)}px,0) scale(${s.toFixed(4)})`; a.style.clipPath = `inset(0 ${Math.max(0, cut).toFixed(1)}px round ${(mix(7, wide ? 22 : 0, k) / s).toFixed(1)}px)`; }
+  if (seen > .01) { a.style.transform = `translate3d(${ax.toFixed(2)}px,${ay.toFixed(2)}px,0) scale(${s.toFixed(4)})`; a.style.clipPath = `inset(0 ${Math.max(0, cut).toFixed(1)}px round ${(mix(9, wide ? 22 : 0, k) / s).toFixed(1)}px)`; }
   for (const id of ['p-ui', 'p-grab']) $(id).style.opacity = smooth(.45, .95, q); $('p-ui').style.transform = q > .999 ? '' : `translateY(${((1 - q) * 70).toFixed(1)}px)`;
 }
 { /* Pull up from the mini player, pull down on the big one. Both can be turned around halfway. */
@@ -566,12 +696,12 @@ function songMenu(s) {
   });
 }
 const toAlbum = (s) => { if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } go('album-' + s.ak); };
-function pickList(id) { ask(`<h3>Add to a playlist</h3><div class="body">${opt('+', I.plus, 'New playlist')}${saved.lists.map((u) => opt(esc(u.id), I.lists, esc(u.name), `<span class="r">${many(u.ids.length, 'song')}</span>`)).join('')}</div>`, (a) => { if (a === '+') { newList(id); return; } const u = saved.lists.find((x) => x.id === a); if (!u.ids.includes(id)) u.ids.push(id); save(); shut(); toast(`Added to ${u.name}`); stale.add('lists'); stale.add('home'); }); }
+function pickList(id) { ask(`<h3>Add to a playlist</h3><div class="body">${opt('+', I.plus, 'New playlist')}${saved.lists.map((u) => opt(esc(u.id), I.lists, esc(u.name), `<span class="r">${many(u.ids.length, 'song')}</span>`)).join('')}</div>`, (a) => { if (a === '+') { newList(id); return; } const u = saved.lists.find((x) => x.id === a); if (!u.ids.includes(id)) u.ids.push(id); save(); shut(); toast(`Added to ${u.name}`); stale.add('home'); }); }
 /* A new playlist starts with a lettering of its own, so no two look the same. */
 function newList(id) {
   ask(`<h3>New playlist</h3><div class="field"><input id="list-name" placeholder="Name" aria-label="Playlist name" maxlength="60" autocomplete="off"><button class="pill fill" data-do="ok">Create</button></div>`, (a) => {
     const n = $('list-name').value.trim(); if (a !== 'ok' || !n) { $('list-name').focus(); return; }
-    const k = 'p' + Date.now().toString(36), pick = (l) => l[Math.random() * l.length | 0]; saved.lists.unshift({ id: k, name: n, ids: id ? [id] : [] }); saved.looks['list-' + k] = { font: pick(['marker', 'graffiti', 'bubble', 'poster', 'comic', 'groovy']), lay: pick(['mid', 'side', 'mid']) }; save(); shut(); stale.add('lists'); stale.add('home');
+    const k = 'p' + Date.now().toString(36), pick = (l) => l[Math.random() * l.length | 0]; saved.lists.unshift({ id: k, name: n, ids: id ? [id] : [] }); saved.looks['list-' + k] = { font: pick(['marker', 'graffiti', 'bubble', 'poster', 'comic', 'groovy']), lay: pick(['mid', 'side', 'mid']) }; save(); shut(); stale.add('home');
     if (id) toast(`Added to ${n}`); else { go('list-' + k); setTimeout(() => customise('list-' + k), 420); }
   });
   $('list-name').onkeydown = (e) => { if (e.key === 'Enter') sheetGo?.('ok'); }; later(() => $('list-name')?.focus());
@@ -591,7 +721,7 @@ const LAYS = [['row', 'Buttons below', '<rect x="3" y="3" width="40" height="16"
 let photoFor = '';
 function customise(id) {
   const g = group(id); if (!g) return;
-  const set = (v) => { saved.looks[id] = { ...saved.looks[id], ...v }; save(); stale.add('lists'); stale.add('home'); stale.add('albums'); };
+  const set = (v) => { saved.looks[id] = { ...saved.looks[id], ...v }; save(); stale.add('home'); stale.add('library'); };
   const build = async () => {
     const l = lookOf(id), own = art.has('look:' + id), k = faceOf(id, g), alts = k ? (await colours(k)).alts : [];
     ask(`<h3>Make it yours</h3><div class="body"><div class="thumbrow"><button class="pill" data-do="photo">${I.image}${own ? 'Change photo' : 'Choose a photo'}</button>${own ? '<button class="pill" data-do="plain">Use the cover</button>' : ''}</div>
@@ -614,8 +744,9 @@ $('photo').onchange = async (e) => {
   const f = e.target.files[0], id = photoFor; e.target.value = ''; if (!f || !id) return;
   try { const full = await shrink(f, 1200), thumb = await shrink(full, 300); await DB.run('art', 'readwrite', (s) => s.put({ full, thumb }, 'look:' + id)).catch(() => toast('Kept only until you close VORTX')); art.set('look:' + id, { full: URL.createObjectURL(full), thumb: URL.createObjectURL(thumb) }); }
   catch { toast('This picture could not be read'); return; }
+  if (id === 'me') { myPhoto(); if ($('sheet').dataset.is === 'settings' && document.body.classList.contains('sheeted')) settings(); return; }
   if (saved.looks[id]?.hue != null) { delete saved.looks[id].hue; save(); }
-  if (id.startsWith('album-')) newCover(id.slice(6), true); else { stale.add('lists'); stale.add('home'); if (page === id) await openPage(id, true); }
+  if (id.startsWith('album-')) newCover(id.slice(6), true); else { stale.add('home'); if (page === id) await openPage(id, true); }
   if (document.body.classList.contains('open-view')) customise(id); else toast('New cover set');
 };
 /* ⋯ on an album or playlist */
@@ -623,7 +754,7 @@ function pageMenu(id) {
   const g = group(id), own = g?.own; if (!g) return;
   ask(`<div class="who">${faceOf(id, g) ? img(faceOf(id, g)) : ''}<div><b class="cut">${esc(g.title)}</b><span class="cut">${esc(g.artist || many(g.songs.length, 'song'))}</span></div></div><div class="body">${opt('look', I.brush, 'Make it yours<small>Photo, title font, layout and colour</small>')}${g.songs.length ? opt('last', I.queue, 'Play after the current songs') : ''}${g.songs.length && shell ? opt('covers', I.down, 'Find a sharper cover online') : ''}${own ? opt('name', I.songs, 'Rename') + opt('del', I.bin, 'Delete this playlist') : ''}</div>`, (a) => {
     shut(); if (a === 'look') later(() => customise(id)); if (a === 'last') acts['queue-all'](); if (a === 'covers') acts.covers(); if (a === 'name') later(() => rename(own));
-    if (a === 'del') later(() => ask(`<h3>Delete “${esc(own.name)}”?</h3><div class="body"><div class="opt" style="color:var(--soft)">The songs stay in VORTX.</div>${opt('yes', I.bin, 'Delete')}${opt('no', I.back, 'Keep it')}</div>`, (x) => { shut(); if (x !== 'yes') return; saved.lists = saved.lists.filter((u) => u !== own); delete saved.looks[id]; art.delete('look:' + id); void DB.run('art', 'readwrite', (s) => s.delete('look:' + id)).catch(() => {}); save(); stale.add('lists'); stale.add('home'); toast('Playlist deleted'); back(); }));
+    if (a === 'del') later(() => ask(`<h3>Delete “${esc(own.name)}”?</h3><div class="body"><div class="opt" style="color:var(--soft)">The songs stay in VORTX.</div>${opt('yes', I.bin, 'Delete')}${opt('no', I.back, 'Keep it')}</div>`, (x) => { shut(); if (x !== 'yes') return; saved.lists = saved.lists.filter((u) => u !== own); delete saved.looks[id]; art.delete('look:' + id); void DB.run('art', 'readwrite', (s) => s.delete('look:' + id)).catch(() => {}); save(); stale.add('home'); toast('Playlist deleted'); back(); }));
   });
 }
 function coverSheet(s) {
@@ -632,49 +763,58 @@ function coverSheet(s) {
 }
 
 /* ---------- Settings ---------- */
+const profile = () => `<div class="set"><button data-do="me"><span class="mepic">${art.has('look:me') ? `<img alt="" src="${esc(pic('look:me'))}">` : I.me}</span>${line2('Your photo', art.has('look:me') ? 'Tap to change it' : 'Tap to choose one. It shows at the top of every page')}</button></div>`;
 const line2 = (t, small) => `<div class="x">${t}${small ? `<small>${small}</small>` : ''}</div>`, sw1 = (k, t, small) => `<div class="tgl">${line2(t, small)}<div class="tg" data-key="${k}" tabindex="0" aria-label="${t}"></div></div>`, link = (a, icon, t, r = '', small = '') => `<button data-do="${a}">${icon}${line2(t, small)}<span class="r">${r}</span></button>`;
 function settings() {
   const own = [...songs.values()].filter((s) => !s.sample).length;
-  ask(`<h3>Settings</h3><div class="body">${shell ? `<div class="set">${updateRow()}</div>` : ''}
+  ask(`<h3>Settings</h3><div class="body">${profile()}${shell ? `<div class="set">${updateRow()}</div>` : ''}
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
-    <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name. The song you play is looked up at once, the rest on Wi-Fi' : 'Works in the Android app')}</div>
+    <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) : ''}</div>
+    <div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
     <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
-    <div class="setnote">Your music stays on this device. ${shell ? 'To find a cover, only the song name, artist and album are sent, to MusicBrainz and the Cover Art Archive.' : ''}</div></div>`, (a) => {
+    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB.' : ''}</div></div>`, (a) => {
     if (a === 'add') { shut(); $('files').click(); }
+    if (a === 'me') { photoFor = 'me'; $('photo').click(); }
+    if (a === 'look') { shell.forget(); shut(); wantCovers(true); toast('Looking for covers'); }
     if (a === 'scan') { shut(); scan(true); }
     if (a === 'unhide') { saved.hide = []; save(); shut(); refresh(); toast('All songs are back'); }
     if (a === 'update') { if (update.kind === 'new' || update.kind === 'ready') install(); else if (update.kind !== 'busy') void check(); }
     if (a === 'wipe') ask(`<h3>Remove all ${own} songs from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 files stay on your phone. Playlists lose these songs.</div>${opt('yes', I.bin, 'Remove all')}${opt('no', I.back, 'Keep them')}</div>`, (x) => { shut(); if (x === 'yes') void remove([...songs.values()].filter((s) => !s.sample).map((s) => s.id)); });
   });
   $('sheet').dataset.is = 'settings';
-  const done = { light: (v) => { Glass.light = v; }, fps: meter, samples: refresh, online: (v) => { shell?.online?.(v); if (v) wantCovers(); } };
+  const done = { light: (v) => { Glass.light = v; }, fps: meter, samples: refresh, online: netRules, mobile: netRules, real: () => { const s = cur(); if (s) $('p-kind').innerHTML = kind(s, true); if (page) void openPage(page, true); } };
   for (const t of $('sheet').querySelectorAll('.tg')) { const k = t.dataset.key; Motion.toggle(t, !!saved[k], (v) => { saved[k] = v; save(); tickle(8); done[k]?.(v); }); t.parentNode.addEventListener('click', (e) => { if (!t.contains(e.target)) live.get(t).flip(); }); t.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); live.get(t).flip(); } }); }
   Motion.slider($('tinted'), { value: saved.tinted, input: (v) => tint(v), up: (v) => { saved.tinted = +v.toFixed(3); save(); } });
 }
-const tint = (v) => document.documentElement.style.setProperty('--clear', (.30 + v * .55).toFixed(3));
+const netRules = () => { shell?.online?.(saved.online, saved.mobile); if (saved.online) wantCovers(); };
+const tint = (v) => document.documentElement.style.setProperty('--clear', (.30 + v * .6).toFixed(3));
 
 /* ---------- Updates from the project's GitHub releases ---------- */
 let update = { kind: 'idle' };
 const say = (kind, more = {}) => { update = { ...update, ...more, kind }; { const b = $('sheet').dataset.is === 'settings' && $('sheet').querySelector('[data-do=update]'); if (b) b.outerHTML = updateRow(); } const n = document.querySelector('.news-slot'); if (n) n.innerHTML = newsInner(); };
-const updateRow = () => { const u = update, small = { idle: 'Tap to check for updates', checking: 'Checking', now: 'You have the newest version', new: esc(u.notes || 'A new version is ready'), busy: esc(u.text || 'Downloading'), ready: 'Downloaded. Tap to install', error: esc(u.text || '') }[u.kind];
+const updateRow = () => { const u = update, small = { idle: 'Tap to check for updates', checking: 'Checking', now: 'You have the newest version', new: esc((u.notes || []).join('. ') || 'A new version is ready'), busy: esc(u.text || 'Downloading'), ready: 'Downloaded. Tap to install', error: esc(u.text || '') }[u.kind];
   return `<button data-do="update">${I.down}<div class="x">${u.kind === 'new' || u.kind === 'ready' ? `Update to version ${esc(u.version)}` : `Version ${esc(shell.version())}`}<small>${small}</small>${u.kind === 'busy' ? `<div class="bar"><i style="width:${u.percent || 0}%"></i></div>` : ''}</div></button>`; };
 const newsInner = () => shell && (update.kind === 'new' || update.kind === 'busy' || update.kind === 'ready') ? `<button class="news" data-act="update">${I.down}<div><b>${update.kind === 'busy' ? esc(update.text || 'Downloading') : `VORTX ${esc(update.version)} is here`}</b><span>${update.kind === 'busy' ? `${update.percent || 0} %` : 'Tap to update'}</span></div></button>` : '';
 const news = () => `<div class="news-slot">${newsInner()}</div>`;
+/* The newest version lies in the project itself, in the branch "updates": a small note (latest.json) and the APK. */
 async function check(quiet) {
   if (!shell || ['checking', 'busy'].includes(update.kind)) return;
   if (!quiet) say('checking');
   try {
-    const r = await fetch(`https://api.github.com/repos/${shell.repo()}/releases/latest`, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-    if (r.status === 404) throw new Error('No update page yet. The GitHub project has to be public.');
-    if (!r.ok) throw new Error('GitHub did not answer. Try again in a few minutes.');
-    const j = await r.json(), build = Number(String(j.tag_name).replace('build-', '')), file = (j.assets || []).find((a) => a.name === 'vortx.apk');
-    saved.checked = Date.now(); save();
-    if (build > shell.build() && file) say('new', { version: String(j.name || build).replace('VORTX ', ''), url: file.browser_download_url, notes: [...String(j.body || '').matchAll(/^- (.+)$/gm)].map((m) => m[1].trim()).slice(0, 3).join('. ') });
-    else if (!quiet) say('now');
+    const r = await fetch(`https://raw.githubusercontent.com/${shell.repo()}/updates/latest.json?${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error(r.status === 404 ? 'No version found on GitHub. The project has to be public.' : 'GitHub did not answer. Try again in a few minutes.');
+    const j = await r.json(); saved.checked = Date.now(); save();
+    if (j.code > shell.build() && j.file) { say('new', { version: j.version, url: j.file, sha: j.sha256 || '', notes: (j.notes || []).slice(0, 6) }); if (saved.offered !== j.code || !quiet || Date.now() - (saved.offeredAt || 0) > 20 * 3600e3) { saved.offered = j.code; saved.offeredAt = Date.now(); save(); if (quiet) offer(); } }
+    else if (!quiet) say('now'); else update.kind = 'idle';
   } catch (e) { if (!quiet) say('error', { text: navigator.onLine === false ? 'You are offline.' : /GitHub|public/.test(e.message) ? e.message : 'Could not reach GitHub. Check your connection.' }); }
 }
-function install() { if (update.url) { say('busy', { text: 'Downloading', percent: 0 }); shell.update(update.url); } }
+/* A new version shows itself when the app opens. */
+function offer() {
+  if (document.body.classList.contains('sheeted') || sheet.to || update.kind !== 'new') return;
+  ask(`<h3>VORTX ${esc(update.version)} is here</h3><div class="body">${update.notes.map((n) => `<div class="opt" style="min-height:36px"><span style="color:var(--soft)">• ${esc(n)}</span></div>`).join('')}<div class="pair" style="margin-top:12px"><button class="pill" data-do="no">Later</button><button class="pill fill" data-do="ok">Update now</button></div></div>`, (a) => { shut(); if (a === 'ok') { install(); toast('Downloading the update'); } });
+}
+function install() { if (update.url) { say('busy', { text: 'Downloading', percent: 0 }); shell.update(update.url, update.sha || ''); } }
 window.__update = (kind, detail) => {
   if (kind === 'progress') say('busy', { text: 'Downloading', percent: +detail }); else if (kind === 'restart') say('busy', { text: 'Installing. VORTX closes for a moment', percent: 100 });
   else if (kind === 'permission') say('ready', { text: '' }), toast('Allow VORTX to install apps, then come back'); else if (kind === 'confirm' || kind === 'ready') say('ready'); else if (kind === 'error') { say('error', { text: detail }); toast(detail); if (update.url) update.kind = 'new'; }
@@ -687,14 +827,16 @@ const tidy = (t) => String(t || '').replace(/_/g, ' ').replace(/\b(?:www\.)?[\w-
 const leader = (a) => /^unknown artist$/i.test(a) ? '' : tidy(a).split(/\s*(?:,|;|\/|&|\bx\b|\bvs\.?\b|\bfeat\.?|\bft\.?)\s*/i)[0].trim();
 /* "Kesariya - Brahmastra" and "Kesariya (From "Brahmastra")" also name the film, which is the album. */
 const wanted = (a) => { const s = a.songs[0], cut = tidy(s.title).split(/\s+-\s+/), from = /\bfrom\s+["“'‘]?([^"”'’)\]]+)/i.exec(s.title) || (cut[1] && [0, cut[1]]); return { k: a.key, ids: a.songs.map((x) => x.id), t: cut[0] || s.title, a: leader(s.albumArtist && !/various/i.test(s.albumArtist) ? s.albumArtist : s.artist), al: tidy(s.album || from?.[1] || '').replace(/\s*[([].*$/, ''), d: Math.round(s.dur || 0) }; };
+let found2 = [0, 0, 0]; const coverNews = () => found2[1] ? found2[2] ? `Looking: ${found2[0]} of ${found2[1]} checked` : `${found2[0]} of ${found2[1]} checked` : 'One after the other, newest first';
+window.__covers = (did, of, on) => { found2 = [did, of, on]; const e = $('cv'); if (e) e.textContent = coverNews(); };
 function wantCovers() { if (!shell?.covers || !saved.online || !all.length) return; shell.covers(JSON.stringify([...albums.values()].sort((a, b) => b.added - a.added).map(wanted))); }
 function findCover(k, quiet) { const a = albums.get(k); if (!a) return; if (!shell?.cover) { if (!quiet) toast('Covers are looked up in the Android app'); return; } if (!quiet) toast('Looking for a sharper cover', true); shell.cover(JSON.stringify(wanted(a)), !quiet); }
 /* A cover changed: show it everywhere it is on the screen. */
 function newCover(k) {
   for (const n of [k, 'look:album-' + k]) { const a = art.get(n); if (a) a.pal = null; }
   for (const i of document.querySelectorAll('img[data-k]')) if (i.dataset.k === k) i.src = pic(k);
-  stale.add('lists'); if (cur()?.ak === k) void face(cur()); else if (!tab) stale.add('home');
-  const g = page && group(page); if (g && [k, 'look:album-' + k].includes(faceOf(page, g))) void openPage(page, true); else if (tab === 3 && !page) { render('lists'); dress('lists'); }
+  stale.add('home'); stale.add('radio'); if (cur()?.ak === k) void face(cur());
+  const g = page && group(page); if (g && [k, 'look:album-' + k].includes(faceOf(page, g))) void openPage(page, true); 
 }
 window.__cover = (k, what, asked) => {
   if (what === 'new') { const id = albums.get(k)?.songs[0].id.slice(2); if (id) { const v = Date.now().toString(36); art.set(k, { full: `art/${id}?big&${v}`, thumb: `art/${id}?${v}` }); newCover(k); } }
@@ -724,9 +866,9 @@ window.__songs = (list) => {
 window.__access = (yes) => { access = yes ? 'yes' : 'no'; if (yes) { scanning = true; refresh(); shell.scan(); } else { toast('VORTX needs this to find your songs'); } };
 /* The phone's back button. */
 window.__back = () => { if (document.body.classList.contains('sheeted')) shut(); else if (sheet.to) closePlayer(); else if (page) back(); else if (tab === 4 && $('q').value) $('clear').click(); else if (tab) go('home'); else return false; return true; };
-window.__shown = () => { if (access !== 'yes' && shell.access() === 'yes') window.__access(true); };
+window.__shown = () => { if (access !== 'yes' && shell.access() === 'yes') window.__access(true); if (Date.now() - (saved.checked || 0) > 20 * 60e3) void check(true); };
 let toastJob = 0; function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastJob); if (!stay) toastJob = setTimeout(() => $('toast').classList.remove('on'), 2200); }
-function fav(id) { saved.favs = isFav(id) ? saved.favs.filter((x) => x !== id) : [id, ...saved.favs]; save(); buttons(); toast(isFav(id) ? 'Added to favourites' : 'Removed from favourites'); stale.add('lists'); if (!tab) heroNow(); if (page === 'list-favs') void openPage(page, true); }
+function fav(id) { saved.favs = isFav(id) ? saved.favs.filter((x) => x !== id) : [id, ...saved.favs]; save(); buttons(); toast(isFav(id) ? 'Added to favourites' : 'Removed from favourites'); stale.add('home'); if (page === 'list-favs') void openPage(page, true); }
 
 /* ---------- Adding MP3 files ---------- */
 const slug = (s) => { let a = 5381, b = 52711; for (const c of s.toLowerCase().trim()) { const n = c.codePointAt(0); a = (a * 33 ^ n) >>> 0; b = (b * 31 + n) >>> 0; } return a.toString(36) + b.toString(36); };
@@ -748,7 +890,7 @@ async function add(files) {
   }
   if (n && saved.samples && ![...songs.values()].some((s) => !s.sample && s.added < stamp - 9999)) { saved.samples = false; save(); }
   try { void navigator.storage?.persist?.(); } catch { /* optional */ }
-  if (n) { refresh(); if (page || tab > 2) go('songs'); if (cur()?.sample && sound.paused) { const l = sorted(); queue = l.map((s) => s.id); pos = 0; void load(false); render(TABS[tab][0]); dress(TABS[tab][0]); } }
+  if (n) { refresh(); go('songs'); if (cur()?.sample && sound.paused) { const l = sorted(); queue = l.map((s) => s.id); pos = 0; void load(false); render(TABS[tab][0]); dress(TABS[tab][0]); } }
   toast(n ? `${many(n, 'song')} added${full ? '. Storage is full, so some are here until you close VORTX' : bad ? `. ${bad} could not be read` : ''}` : twice ? 'Those songs are already here' : 'These files could not be read');
 }
 async function remove(ids) { if (shell) { saved.hide.push(...ids); save(); } const gone = new Set(ids), playing = gone.has(queue[pos]); for (const id of ids) { if (!shell) songs.delete(id); loose.delete(id); } if (!shell) await DB.run(['songs', 'files'], 'readwrite', (a, b) => { for (const id of ids) { a.delete(id); b.delete(id); } }).catch(() => {}); saved.favs = saved.favs.filter((x) => !gone.has(x)); saved.lists.forEach((u) => { u.ids = u.ids.filter((x) => !gone.has(x)); }); const now = queue[pos]; queue = queue.filter((x) => !gone.has(x)); pos = queue.indexOf(now); index(); if (playing || pos < 0) { sound.pause(); if (!queue.length) queue = all.map((s) => s.id); pos = 0; void load(false); } save(); refresh(); toast(many(ids.length, 'song') + ' removed'); }
@@ -757,25 +899,28 @@ addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop'
 
 /* ---------- Taps ---------- */
 const acts = {
-  back, add: () => shell ? scan(true) : $('files').click(), allow: () => shell.ask(), more: () => page ? pageMenu(page) : settings(), open: () => cur() && lift(),
-  toggle, next: () => next(), prev, close: closePlayer, fav: () => { const s = cur() || all[0]; if (s) fav(s.id); }, queue: showQueue, 'new-list': () => newList(), paste, 'words-menu': paste,
+  back, add: () => shell ? scan(true) : $('files').click(), allow: () => shell.ask(), more: () => page && pageMenu(page), settings, open: () => cur() && lift(),
+  toggle, next: () => next(), prev, close: closePlayer, fav: () => { const s = cur() || all[0]; if (s) fav(s.id); }, queue: showQueue, 'new-list': () => newList(), paste, 'words-menu': wordsMenu, 'words-again': () => cur() && sing(cur(), true),
+  /* A tap on the badge shows for a moment what the file really is. */
+  kind: () => { const s = cur(); if (!s) return; $('p-kind').innerHTML = kind(s, true, true); setTimeout(() => { if (cur() === s) $('p-kind').innerHTML = kind(s, true); }, 2600); },
   'song-menu': (b) => { const s = songs.get(b.dataset.id) || cur(); if (s) songMenu(s); }, 'go-album': () => { const s = cur(); if (s) toAlbum(s); },
   words: () => words(!document.body.classList.contains('words')), output: () => shell?.output ? shell.output() : toast('Speakers and headphones open here in the Android app'),
   update: () => install(), covers: () => { const g = group(page); for (const k of [...new Set(g.songs.map((s) => s.ak))].slice(0, shell ? 40 : 1)) findCover(k); },
   shuffle: (quiet) => { saved.shuffle = !saved.shuffle; const now = queue[pos]; if (now) { if (saved.shuffle) { order = [...queue]; queue = [now, ...mixUp(queue.filter((x, i) => i !== pos))]; pos = 0; } else { queue = order.includes(now) ? [...order] : queue; pos = queue.indexOf(now); } } remember(); save(); buttons(); if (quiet !== true) toast(saved.shuffle ? 'Shuffle is on' : 'Shuffle is off'); },
-  'fav-all': () => { const g = group(page), on = g.songs.every((s) => isFav(s.id)); saved.favs = on ? saved.favs.filter((x) => !g.songs.some((s) => s.id === x)) : [...new Set([...g.songs.map((s) => s.id), ...saved.favs])]; save(); buttons(); toast(on ? 'Removed from favourites' : 'Added to favourites'); stale.add('lists'); stale.add('home'); void openPage(page, true); },
+  'fav-all': () => { const g = group(page), on = g.songs.every((s) => isFav(s.id)); saved.favs = on ? saved.favs.filter((x) => !g.songs.some((s) => s.id === x)) : [...new Set([...g.songs.map((s) => s.id), ...saved.favs])]; save(); buttons(); toast(on ? 'Removed from favourites' : 'Added to favourites'); stale.add('home'); void openPage(page, true); },
   'queue-all': () => { const ids = group(page).songs.map((s) => s.id); if (!cur()) playList(ids); else { queue.push(...ids); remember(); buttons(); toast(`${many(ids.length, 'song')} will play later`); } },
 };
 let heldRow = false;
 document.addEventListener('click', (e) => {
   if (heldRow) { heldRow = false; e.preventDefault(); return; }
-  const b = e.target.closest('[data-act],[data-go],[data-song],[data-play],[data-mix],[data-sort],[data-find]'); if (!b || b.closest('#sheet')) { if (b?.dataset.act === 'paste') paste(); return; } const d = b.dataset;
+  const b = e.target.closest('[data-act],[data-go],[data-song],[data-play],[data-mix],[data-sort],[data-find],[data-tune]'); if (!b || b.closest('#sheet')) { if (b?.dataset.act === 'paste') paste(); return; } const d = b.dataset;
   if (d.act) acts[d.act]?.(b);
   else if (d.go) { const i = b.querySelector('img'); source = d.go.startsWith('album-') && i ? i.getBoundingClientRect() : null; go(d.go); }
   else if (d.song) { const s = songs.get(d.song); if (cur() === s && sound.src) { if (!sound.paused) lift(); else void start(); return; } const l = (group(d.from)?.songs || (d.from === 'list-most-all' ? [s, ...all.filter((x) => x !== s)] : [s])).map((x) => x.id); playList(l, Math.max(0, l.indexOf(s.id))); }
+  else if (d.tune) tune(d.tune);
   else if (d.play) { const g = group(d.play); if (g.songs.includes(cur()) && sound.paused && sound.src && d.play !== 'all') void start(); else playList(g.songs.map((s) => s.id), 0, { mix: false }); }
   else if (d.mix) playList(group(d.mix).songs.map((s) => s.id), 0, { mix: true });
-  else if (d.sort) { saved.sort = d.sort; save(); render('songs'); }
+  else if (d.sort) { saved.sort = d.sort; save(); if (page === 'songs') void openPage('songs', true); }
   else if (d.find) { $('q').value = d.find; $('clear').hidden = false; stale.add('search'); if (tab === 4 && !page) { render('search'); $('search').scrollTop = 0; } else go('search'); }
 });
 { /* Holding a song opens its menu. */
@@ -790,16 +935,16 @@ let meterOn = false; function meter() { $('fps').hidden = !saved.fps; if (saved.
 /* ---------- Size and start ---------- */
 let inset = 14;
 function fit() {
-  const was = vw + 'x' + vh; vw = innerWidth; vh = innerHeight; W = Math.round(Math.min(vw - 28, 430)); X = Math.round((vw - W) / 2); const d = $('dock').style; d.left = X + 'px'; inset = parseFloat(getComputedStyle($('dock')).bottom) || 14;
+  const was = vw + 'x' + vh; vw = innerWidth; vh = innerHeight; W = Math.round(Math.min(vw - 41, 430)); X = Math.round((vw - W) / 2); const d = $('dock').style; d.left = X + 'px'; inset = parseFloat(getComputedStyle($('dock')).bottom) || 14;
   $('ink').style.width = $('hit').style.width = W + 'px'; side = Math.round(Math.min(vw, vh * .6));
   const u = clamp(vw / 360, .86, 1.18), clear = sat();
   /* Upright: the cover fills the width, and gives up height only when the controls would not fit. */
   wide = vw > vh; artW = vw; artX = 0; artY = Math.round(Math.max(clear, 20)); artH = Math.round(clamp(vh - artY - 330 * u, vw * .6, vw));
   /* On its side: cover on the left, controls on the right. */
   if (wide) { artW = artH = Math.round(Math.min(vh - 90, vw * .44)); artX = Math.round(vw * .05); artY = Math.round((vh - artH) / 2); }
-  $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = $('p-small').style.left = wide ? artX + artW + 12 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
+  $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = wide ? artX + artW + 16 + 'px' : ''; $('p-small').style.left = wide ? artX + artW + 40 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
   const a = $('p-art').style; a.width = artW + 'px'; a.height = artH + 'px'; layout(true);
-  if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { stale.add('home'); stale.add('lists'); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); }
+  if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { TABS.forEach((t) => stale.add(t[0])); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); if (timed) { measure2(); set3(true); } }
 }
 /* The keyboard changes the height too. That is no reason to draw the posters again. */
 addEventListener('resize', () => { if (document.activeElement?.matches('input,textarea') && innerWidth === vw) { vh = innerHeight; layout(true); } else fit(); });
@@ -813,17 +958,17 @@ async function keepsakes() {
 async function boot() {
   index(); Glass.light = saved.light; tint(saved.tinted || 0);
   seekBar = Motion.slider($('seek'), { value: 0, knob: false, grow: .5, down: () => tickle(6), input: (v) => { scrub = v; clock(); }, up: (v, ok) => { scrub = -1; if (ok && total()) jumpTo(v * total()); else clock(); } });
-  if (shell) { shell.repeat(saved.repeat); shell.online?.(saved.online); const was = shell.songs(); if (access === 'yes') { if (was) phoneSongs(JSON.parse(was)); else scanning = true; index(); } }
+  if (shell) { shell.repeat(saved.repeat); shell.online?.(saved.online, saved.mobile); const was = shell.songs(); if (access === 'yes') { if (was) phoneSongs(JSON.parse(was)); else scanning = true; index(); } }
   if (shell) await Promise.race([keepsakes().catch(() => false), new Promise((r) => setTimeout(r, 500))]);
-  fit(); setUp(); showTab(0); layout(true); buttons();
+  fit(); setUp(); myPhoto(); showTab(0); layout(true); buttons();
   const first = decodeURIComponent(location.hash.slice(1));
-  if (shell) { if (access === 'yes') shell.scan(); shell.state(); if (Date.now() - (saved.checked || 0) > 6 * 3600e3) setTimeout(() => check(true), 3000); }
+  if (shell) { if (access === 'yes') shell.scan(); shell.state(); setTimeout(() => check(true), 2500); }
   else try {
     const [list, looks] = await Promise.all([DB.run('songs', 'readonly', (s) => s.getAll()), keepsakes()]);
     if (list.length) { const was = JSON.parse((() => { try { return localStorage.getItem(KEY); } catch { return null; } })() || '{}').last || null; for (const s of list) songs.set(s.id, s); saved.last = was; index(); if (sound.paused) setUp(); }
-    if (list.length || looks) { refresh(); layout(true); }
+    if (list.length || looks) { myPhoto(); refresh(); layout(true); }
   } catch (e) { console.warn('Nothing can be kept on this device', e); }
-  if (first && first !== 'home') { if (TABS.some((t) => t[0] === first)) go(first); else if (first !== 'player' && group(first)) { trail = ['home', first]; route(first); } else go('home'); }
+  if (first && first !== 'home') { if (TABS.some((t) => t[0] === first)) go(first); else if (first !== 'player' && (SUBS[first] || group(first))) { trail = ['home', first]; route(first); } else go('home'); }
   meter(); document.documentElement.dataset.ready = '1'; shell?.ready();
 }
 void boot();

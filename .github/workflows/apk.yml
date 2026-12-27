@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: for f in web/*.js; do node --check "$f"; done
-      - run: echo "VERSION_NAME=$(cat VERSION)" >> "$GITHUB_ENV"; echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - run: echo "VERSION_NAME=$(cat VERSION)" >> "$GITHUB_ENV"; echo "VERSION_CODE=$(awk -F. '{print $1*10000+$2*100+$3}' VERSION)" >> "$GITHUB_ENV"
       - run: sh scripts/fonts.sh
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
