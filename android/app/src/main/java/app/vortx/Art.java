@@ -99,7 +99,7 @@ final class Art {
    * A cover for a song that has none anywhere: soft lights in colours made from its name, a little grain, and the name set
    * large. Always the same for the same song.
    */
-  private static Bitmap drawn(String title, String artist, int n) {
+  static Bitmap drawn(String title, String artist, int n) {
     int h = 7;
     for (int i = 0; i < title.length(); i++) h = h * 31 + title.charAt(i);
     h ^= h >>> 15; h *= 0x2c1b3c6d; h ^= h >>> 12; h &= 0x7fffffff;

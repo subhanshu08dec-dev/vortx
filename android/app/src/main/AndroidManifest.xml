@@ -8,7 +8,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.VIBRATE" />
-  <!-- Updates from GitHub, covers and lyrics by song name, and the music sources the person connects. The internet is used for nothing else. -->
+  <!-- Updates from GitHub, covers and lyrics by song name, the music sources the person connects, and YouTube search and playback. The internet is used for nothing else. -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -16,7 +16,7 @@
   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
   <!-- To open Android's panel for speakers and headphones -->
   <queries><package android:name="com.android.systemui" /></queries>
-  <application android:label="VORTX" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="true" android:dataExtractionRules="@xml/backup" android:usesCleartextTraffic="false">
+  <application android:label="VORTX Test" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="true" android:dataExtractionRules="@xml/backup" android:usesCleartextTraffic="false">
     <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true" android:enableOnBackInvokedCallback="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
       <!-- A picture shared to VORTX becomes a cover -->

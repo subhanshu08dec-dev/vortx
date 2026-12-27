@@ -171,6 +171,7 @@ public class Player extends MediaSessionService {
     try {
       JSONObject o = new JSONObject().put("n", exo.getMediaItemCount()).put("i", exo.getCurrentMediaItemIndex()).put("id", m == null ? "" : m.mediaId)
         .put("on", exo.isPlaying() || exo.getPlayWhenReady() && state == androidx.media3.common.Player.STATE_BUFFERING).put("t", exo.getCurrentPosition() / 1000.0).put("d", Math.max(0, exo.getDuration()) / 1000.0);
+      if (state == androidx.media3.common.Player.STATE_ENDED) o.put("end", true);
       if (slept) o.put("slept", true);
       if (bad) o.put("bad", true);
       if (offline) o.put("offline", true);

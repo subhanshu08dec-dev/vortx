@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head><body><div id="p"></div><script>
+/* YouTube's own player, untouched, in a page that belongs to VORTX. It says what happens over the console, marked with a word
+   that only the app and this page know. Tube.java listens there and passes it on. */
+const say = (s, more) => console.log('@WORD@' + JSON.stringify({ s, id: now, t: +(p?.getCurrentTime?.() || 0).toFixed(3), d: p?.getDuration?.() || 0, ...more }));
+let p = null, now = '', ready = false, want = null;
+function onYouTubeIframeAPIReady() { ready = true; if (want) go(...want); }
+function go(id, from, play) {
+  now = id; if (!ready) { want = [id, from, play]; return; }
+  if (p?.loadVideoById) { play ? p.loadVideoById({ videoId: id, startSeconds: from }) : p.cueVideoById({ videoId: id, startSeconds: from }); return; }
+  if (p) { want = [id, from, play]; return; }
+  p = new YT.Player('p', { width: '100%', height: '100%', videoId: id, playerVars: { autoplay: play ? 1 : 0, start: Math.floor(from), controls: 0, disablekb: 1, fs: 0, playsinline: 1, rel: 0, iv_load_policy: 3, origin: '@HOME@', widget_referrer: '@HOME@' },
+    events: { onReady() { if (want && want[0] !== id) go(...want); want = null; }, onStateChange(e) { const s = { 0: 'end', 1: 'play', 2: 'pause', 3: 'wait' }[e.data]; if (s) say(s); }, onError(e) { say('bad', { code: String(e.data) }); }, onAutoplayBlocked() { say('pause'); } } });
+}
+function act(what, v) { if (!p?.playVideo) return; if (what === 'play') p.playVideo(); if (what === 'pause') p.pauseVideo(); if (what === 'seek') p.seekTo(+v, true); if (what === 'stop') { now = ''; p.stopVideo(); } }
+setInterval(() => { if (p?.getPlayerState?.() === 1) say('tick'); }, 1000);
+</script><script src="https://www.youtube.com/iframe_api" onerror="say('bad',{code:'offline'})"></script></body></html>

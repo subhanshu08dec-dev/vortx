@@ -7,7 +7,7 @@ android {
   compileSdk 35
   buildFeatures { buildConfig true }
   defaultConfig {
-    applicationId 'app.vortx'; minSdk 26; targetSdk 35
+    applicationId 'app.vortx.test'; minSdk 26; targetSdk 35
     versionCode code; versionName version
     buildConfigField 'String', 'REPO', "\"${env('GITHUB_REPOSITORY', 'subhanshu08dec-dev/vortx')}\""
   }

@@ -177,7 +177,7 @@ const LISTS = {
 const artistId = (a) => 'artist-' + slug(a);
 const genreId = (g) => 'genre-' + encodeURIComponent(g).replace(/[^\w]/g, '');
 function group(id) {
-  if (id === 'net') return { title: 'Online', songs: netFound() };
+  if (id === 'net') return { title: 'Online', songs: netFound() }; if (id.startsWith('net-')) return nets.get(id) || null;
   if (id === 'all') return { title: 'Songs', songs: sorted() };
   if (id.startsWith('album-')) { const a = albums.get(id.slice(6)); return a && { ...a, art: a.key }; }
   if (id.startsWith('artist-')) { const l = all.filter((s) => artistId(s.artist) === id).sort((a, b) => plays(b) - plays(a) || byTitle(a, b)); return l.length ? { title: l[0].artist, songs: l, art: l[0].ak, person: true } : null; }
@@ -286,16 +286,17 @@ async function openPage(id, quiet) {
     return;
   }
   const g = group(id); if (!g) return go(TABS[tab][0]);
-  const p = $('page'), look = lookOf(id), k = faceOf(id, g), c = await theme(k, look), y = quiet ? p.scrollTop : 0, isAlbum = id.startsWith('album-'), n = g.songs.length, one = g.songs[0];
+  const p = $('page'), look = lookOf(id), k = faceOf(id, g), c = await theme(k, look), y = quiet ? p.scrollTop : 0, far = id.startsWith('net-'), isAlbum = id.startsWith('album-') || !!g.album, n = g.songs.length, one = g.songs[0];
   page = id; p.className = 'view ' + (k && look.lay !== 'row' ? look.lay : 'base'); for (const [a, v] of [['pd', c.deep], ['pi', c.ink], ['pt', c.tint], ['pb', look.lay === 'side' ? c.ink : '#fff']]) p.style.setProperty('--' + a, v);
-  const about = [isAlbum && g.genre, isAlbum && g.year, isAlbum ? n && `<span style="display:inline-flex;align-items:center;gap:3px">${kind(one)}</span>` : many(n, 'song')].filter(Boolean).join('<span>·</span>');
-  const starred = n && g.songs.every((s) => isFav(s.id)), more = isAlbum ? [...albums.values()].filter((a) => a.key !== g.key) : [], same = more.filter((a) => a.artist === g.artist && a.artist !== 'Unknown artist');
+  const about = [isAlbum && g.genre, isAlbum && g.year, isAlbum ? n && `<span style="display:inline-flex;align-items:center;gap:3px">${kind(one)}</span>` : far ? esc(g.about) : many(n, 'song')].filter(Boolean).join('<span>·</span>');
+  const starred = n && g.songs.every((s) => isFav(s.id)), more = isAlbum && !far ? [...albums.values()].filter((a) => a.key !== g.key) : [], same = more.filter((a) => a.artist === g.artist && a.artist !== 'Unknown artist');
   const keep = quiet && p.querySelector('.poster'), old = keep && keep.dataset.face === k + pic(k) ? keep : null;
   p.innerHTML = (k ? posterBox(k) + `<div style="height:${Math.round(topY() + side * (look.lay === 'mid' ? .955 : 1.035))}px"></div>` : '')
-    + `<div class="info" style="${lettering(look)}"><div class="words"><h1>${esc(g.title)}</h1>${g.artist ? `<button class="by cut" data-go="${esc(artistId(g.songs[0].artist))}">${esc(g.artist)}</button>` : ''}<div class="sub">${about}</div></div>`
-    + (n ? `<div class="acts"><button class="ring star" data-act="fav-all" aria-label="Add all to favourites">${starred ? I.starred : I.star}</button><button class="ring down" data-act="covers" aria-label="Get the best cover">${I.down}</button><span class="gap"></span><button class="ring shuf" data-mix="${esc(id)}" aria-label="Shuffle">${I.shuffle}</button><button class="big" data-play="${esc(id)}" aria-label="Play">${I.play}</button><button class="go" data-play="${esc(id)}">${I.play}Play</button></div>` : '') + '</div>'
-    + (n ? `<div class="rows">${g.songs.map((s, i) => row(s, id, isAlbum ? { num: s.track || i + 1, time: 1, plain: 1, who: g.artist === 'Various artists' } : { time: 1, plain: 1 })).join('')}</div><div class="foot"><span>${many(n, 'song')}</span><span>${n > 9 ? length(g.songs) : time(g.songs.reduce((t, s) => t + (s.dur || 0), 0))}</span><small>${kind(one, isAlbum)}</small>${isAlbum && g.year ? `<small class="plain">${esc(g.year)} ${esc(g.artist)}</small>` : ''}</div>` : `<div class="empty"><b>No songs here yet</b>${g.list === 'favs' ? 'Tap the star on a song you love.' : g.list === 'most' ? 'Play a few songs and they show up here.' : 'Hold any song, then choose “Add to a playlist”.'}</div>`)
-    + (more.length ? `<div class="more"><h2>${same.length ? 'More by ' + esc(g.artist) : 'More albums'}${I.into}</h2><div class="shelf">${(same.length ? same : more.sort((a, b) => b.added - a.added)).slice(0, 12).map(card).join('')}</div></div>` : '');
+    + `<div class="info" style="${lettering(look)}"><div class="words"><h1>${esc(g.title)}</h1>${g.artist ? `<button class="by cut" ${far ? g.who ? `data-act="net" data-net="who" data-id="${esc(g.who.id)}"` : '' : `data-go="${esc(artistId(g.songs[0].artist))}"`}>${esc(g.artist)}</button>` : ''}<div class="sub">${about}</div></div>`
+    + (n ? `<div class="acts"><button class="ring star" data-act="fav-all" aria-label="Add all to favourites">${starred ? I.starred : I.star}</button>${far ? '' : `<button class="ring down" data-act="covers" aria-label="Get the best cover">${I.down}</button>`}<span class="gap"></span><button class="ring shuf" data-mix="${esc(id)}" aria-label="Shuffle">${I.shuffle}</button><button class="big" data-play="${esc(id)}" aria-label="Play">${I.play}</button><button class="go" data-play="${esc(id)}">${I.play}Play</button></div>` : '') + '</div>'
+    + (n ? `<div class="rows">${g.songs.map((s, i) => row(s, id, isAlbum ? { num: s.track || i + 1, time: 1, plain: 1, who: far || g.artist === 'Various artists' } : { time: 1, plain: 1 })).join('')}</div><div class="foot"><span>${many(n, 'song')}</span><span>${n > 9 ? length(g.songs) : time(g.songs.reduce((t, s) => t + (s.dur || 0), 0))}</span><small>${kind(one, isAlbum)}</small>${isAlbum && g.year ? `<small class="plain">${esc(g.year)} ${esc(g.artist)}</small>` : ''}</div>` : far ? g.wait > 0 || g.note ? `<div class="note">${esc(g.note || 'Looking…')}</div>` : '' : `<div class="empty"><b>No songs here yet</b>${g.list === 'favs' ? 'Tap the star on a song you love.' : g.list === 'most' ? 'Play a few songs and they show up here.' : 'Hold any song, then choose “Add to a playlist”.'}</div>`)
+    + (more.length ? `<div class="more"><h2>${same.length ? 'More by ' + esc(g.artist) : 'More albums'}${I.into}</h2><div class="shelf">${(same.length ? same : more.sort((a, b) => b.added - a.added)).slice(0, 12).map(card).join('')}</div></div>` : '')
+    + (far && g.shelves.length ? `<div class="more">${g.shelves.map(([t, l]) => `<h2>${esc(t)}</h2><div class="shelf">${l}</div>`).join('')}</div>` : '');
   for (const v of document.querySelectorAll('.view')) v.hidden = v !== p;
   const box = p.querySelector('.poster'); if (box) { if (old) { box.replaceWith(old); old.style.height = posterH() + 'px'; } const b = old || box; b.dataset.face = k + pic(k); void pageMelt(b, k, look); }
   p.scrollTop = y; mark(p); crown(); topFade();
@@ -355,7 +356,7 @@ function layout(now) {
   for (const [s, v] of aim) now ? s.jump(v) : s.to = v;
   if (now) lx.jump(centre(tab));
   $('hit').style.display = full ? '' : 'none'; $('solo').style.pointerEvents = full ? 'none' : ''; $('solo').tabIndex = full ? -1 : 0; $('side').style.pointerEvents = full ? 'none' : ''; $('q').tabIndex = m === 'search' ? 0 : -1; $('q').style.pointerEvents = m === 'search' ? '' : 'none'; $('q').disabled = m !== 'search';
-  if (now) { drawDock(); drawPlayer(); } else wake();
+  if (now) { drawDock(); drawPlayer(); } else wake(); if (isTube(cur()?.id)) putTube();
 }
 const px = (v) => v.toFixed(2);
 const show = (el, a) => { const v = a > .012 ? 'visible' : 'hidden', o = a > .995 ? '1' : a.toFixed(3); if (el._v !== v) el.style.visibility = el._v = v; if (el._a !== o) el.style.opacity = el._a = o; };
@@ -484,9 +485,9 @@ class PhoneSound extends EventTarget {
   constructor() { super(); this.on = false; this.t = 0; this.at = 0; this.duration = 0; this.src = ''; setInterval(() => { if (this.on && !document.hidden) this.dispatchEvent(new Event('timeupdate')); }, 250); }
   get paused() { return !this.on; }
   get currentTime() { return this.on ? Math.min(this.duration || 1e9, this.t + (performance.now() - this.at) / 1000) : this.t; }
-  set currentTime(v) { this.t = v; this.at = performance.now(); shell.seek(Math.round(v * 1000)); }
-  play() { shell.play(); return Promise.resolve(); }
-  pause() { shell.pause(); }
+  set currentTime(v) { this.t = v; this.at = performance.now(); isTube(this.src) ? shell.tube('seek', String(Math.max(0, +v || 0).toFixed(2))) : shell.seek(Math.round(v * 1000)); }
+  play() { isTube(this.src) ? shell.tube('play', '') : shell.play(); return Promise.resolve(); }
+  pause() { isTube(this.src) ? shell.tube('pause', '') : shell.pause(); }
   hear(m) { const was = this.on; this.t = m.t; this.at = performance.now(); this.duration = m.d; this.on = m.on; if (was !== m.on) this.dispatchEvent(new Event(m.on ? 'play' : 'pause')); }
 }
 const sound = shell ? new PhoneSound() : new Audio(); if (!shell) sound.preload = 'metadata';
@@ -496,14 +497,24 @@ const cur = () => songs.get(queue[pos]);
 const mixUp = (l) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } return l; };
 async function urlOf(s) { if (s.src) return s.src; const f = loose.get(s.id) || await DB.run('files', 'readonly', (t) => t.get(s.id)).catch(() => null); return f ? URL.createObjectURL(f) : ''; }
 let sent = '';
+/* The phone's player gets the songs it can play by itself. With songs from YouTube in the queue that is the stretch around this
+   one up to the next of those; without any, it is the whole queue, as always. */
+let base = 0, part = false, tubeSince = 0;
+function stretch() {
+  const was = part; base = 0; part = queue.some(isTube); let l = queue;
+  if (part) { let a = pos, z = pos + 1; while (a > 0 && !isTube(queue[a - 1])) a--; while (z < queue.length && !isTube(queue[z])) z++; base = a; l = queue.slice(a, z); }
+  if (was !== part) phoneRepeat(); return l;
+}
+const phoneRepeat = () => shell?.repeat(part && saved.repeat === 1 ? 0 : saved.repeat);
 async function load(play, from = 0) {
   const s = cur(); if (!s) return;
-  if (s.online && !moduleOn(s.online)) { toast(`${place2(s)} is switched off`); if (queue.some((id) => !songs.get(id)?.online)) next(); return; }
+  if (s.online && !isTube(s.id) && !moduleOn(s.online)) { toast(`${place2(s)} is switched off`); if (queue.some((id) => !songs.get(id)?.online)) next(); return; }
   counted = false; remember(from, true); void face(s); layout(); if (!s.online) { heardNow(s); if (shell && saved.online) findCover(s.ak, true); }
   if (shell) {
-    const list = queue.join('\n'); sound.src = s.id; sound.t = from; sound.at = performance.now(); sound.duration = s.dur;
-    if (list === sent) shell.jump(pos, Math.round(from * 1000), !!play); else { sent = list; shell.load(list, pos, Math.round(from * 1000), !!play); }
-    return;
+    if (isTube(s.id)) { void tubePlay(s, from, play); return; } if (isTube(sound.src)) { shell.tube('stop', ''); sound.on = false; } tubeJob++;
+    const list = stretch().join('\n'), at = pos - base; sound.src = s.id; sound.t = from; sound.at = performance.now(); sound.duration = s.dur;
+    if (list === sent) shell.jump(at, Math.round(from * 1000), !!play); else { sent = list; shell.load(list, at, Math.round(from * 1000), !!play); }
+    putTube(); return;
   }
   const u = await urlOf(s); if (cur() !== s) return;
   if (!u) { toast(`“${s.title}” is no longer on this phone`); return; }
@@ -513,24 +524,31 @@ async function load(play, from = 0) {
 }
 const start = () => sound.play().catch((e) => { if (e.name === 'NotAllowedError') toast('Tap play to start'); else if (e.name !== 'AbortError') toast('This file could not be played'); });
 function playList(ids, i = 0, o = {}) { if (!ids.length) return; order = [...ids]; const first = ids[i]; if (o.mix ?? saved.shuffle) { queue = o.mix && !o.keep ? mixUp(ids) : [first, ...mixUp(ids.filter((x) => x !== first))]; pos = 0; } else { queue = [...ids]; pos = i; } if (o.mix != null) { saved.shuffle = o.mix; buttons(); } void load(true); }
-function next(auto) { if (auto && saved.repeat === 2) { sound.currentTime = 0; void start(); return; } if (pos + 1 < queue.length) pos++; else if (saved.repeat === 1 || !auto) pos = 0; else { sound.currentTime = 0; sound.pause(); return; } void load(auto || !sound.paused); }
+function next(auto) { if (auto && saved.repeat === 2) { sound.currentTime = 0; void start(); return; }
+  /* YouTube's player may not play out of sight. With the app in the background its songs are passed over. */
+  if (auto && shell && document.hidden) { let i = pos + 1; while (i < queue.length && isTube(queue[i])) i++; if (i > pos + 1 && i < queue.length) pos = i - 1; }
+  if (pos + 1 < queue.length) pos++; else if (saved.repeat === 1 || !auto) pos = 0; else { sound.currentTime = 0; sound.pause(); return; } void load(auto || !sound.paused); }
 function prev() { if (sound.currentTime > 3 || pos < 1) { sound.currentTime = 0; clock(); } else { pos--; void load(!sound.paused); } }
 const toggle = () => { if (!cur()) return; if (!sound.src) void load(true, saved.last?.id === cur().id ? saved.last.t || 0 : 0); else if (sound.paused) void start(); else sound.pause(); };
 /* What the phone's player says: it moved on, stopped, or went away. */
 window.__sound = (m) => {
+  if (isTube(cur()?.id) && isTube(sound.src)) { if (m.slept) { sound.pause(); sleepAt = 0; sleepEnd = false; buttons(); } if (!m.n || !m.on || performance.now() - tubeSince < 1500) return; shell.tube('stop', ''); }
+  const was = sound.on;
   if (!m.n) { if (sound.src) { sound.t = sound.currentTime; sound.src = ''; sound.on = false; sent = ''; sound.dispatchEvent(new Event('pause')); } return; }
+  if (m.i >= 0) m.i += base;
   if (queue[m.i] !== m.id) { const i = queue.indexOf(m.id); if (i < 0) return; m.i = i; }
   const moved = m.i !== pos; pos = m.i; sound.src = m.id; sound.hear(m);
   if (moved) { remember(m.t); void face(cur()); if (!cur().online) { heardNow(cur()); if (saved.online) findCover(cur().ak, true); } }
   if (m.slept) { sleepAt = 0; sleepEnd = false; buttons(); }
   if (m.bad) toast(m.offline ? 'No internet for this song' : cur()?.online ? 'One online song could not be played' : 'One file could not be played');
   for (const id of JSON.parse(shell.heard())) saved.plays[id] = (saved.plays[id] || 0) + 1;
+  if (m.end && part && was) next(true);
   clock(); resync();
 };
-function remember(t, loading) { if (shell && sent && !loading && queue.join('\n') !== sent) { sent = queue.join('\n'); shell.queue(sent, pos); } const s = cur(); if (s) { saved.last = { id: s.id, t: t ?? sound.currentTime, queue: queue.slice(0, 3000), pos: Math.min(pos, 2999) }; save(); } }
+function remember(t, loading) { if (shell && sent && !loading && !isTube(queue[pos])) { const l = stretch().join('\n'); if (l !== sent) { sent = l; shell.queue(l, pos - base); } } const s = cur(); if (s) { saved.last = { id: s.id, t: t ?? sound.currentTime, queue: queue.slice(0, 3000), pos: Math.min(pos, 2999) }; save(); } }
 let faceJob = 0;
 async function face(s) {
-  const job = ++faceJob; $('m-title').textContent = $('p-title').textContent = $('s-title').textContent = s.title; $('p-artist').textContent = $('s-artist').textContent = s.artist; $('m-artist').textContent = (s.online ? place2(s) + ' · ' : '') + s.artist;
+  const job = ++faceJob; $('m-title').textContent = $('p-title').textContent = $('s-title').textContent = s.title; $('p-artist').textContent = $('s-artist').textContent = s.artist; $('m-artist').textContent = (s.online ? place2(s) + ' · ' : '') + s.artist; if (isTube(s.id)) $('p-still').src = pic(s.ak, 1); putTube();
   $('m-art').src = $('s-img').src = pic(s.ak); $('p-kind').innerHTML = kind(s, true);
   $('p-img').src = pic(s.ak, 1); feel(); buttons(); mark(); clock(); heroNow(); if (document.body.classList.contains('words')) { void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {}); }
   if (!shell && 'mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || '', artwork: [{ src: new URL(pic(s.ak, 1), location.href).href, sizes: '512x512' }] });
@@ -542,10 +560,10 @@ async function face(s) {
 /* Puts the poster of a song on the player. The old one stays underneath until the new one is there. */
 let coat = '', coatDone = 0;
 async function wear(k) {
-  if (!vw) return; const c = await colours(k), key = [pic(k, 1), vw, vh, wide].join(); if (key === coat) return; coat = key;
+  if (!vw) return; const c = await colours(k), soft = wide || isTube(cur()?.id), key = [pic(k, 1), vw, vh, wide, soft].join(); if (key === coat) return; coat = key;
   const [a, b] = $('p-cov').children, o = { lit: a.lastElementChild, w: vw, h: vh, top: artY, tall: artH, deep: c.deep, lum: c.lum, melt: Poster.PLAYER, shade: .10, still: () => coat === key };
   clearTimeout(coatDone); a.classList.remove('on'); a.style.transition = 'none'; b.after(a); /* the free one goes on top */
-  if (!await (wide ? Poster.wash : Poster.draw)(a.firstElementChild, pic(k, 1), o).catch(() => false)) { if (coat === key) coat = ''; return; }
+  if (!await (soft ? Poster.wash : Poster.draw)(a.firstElementChild, pic(k, 1), o).catch(() => false)) { if (coat === key) coat = ''; return; }
   void a.offsetWidth; a.style.transition = ''; a.classList.add('on'); coatDone = setTimeout(() => b.classList.remove('on'), 720);
 }
 function buttons() {
@@ -558,7 +576,7 @@ function buttons() {
 function mark(inside = document) { const id = queue[pos]; inside.querySelectorAll('.row[data-song]').forEach((r) => r.classList.toggle('on', r.dataset.song === id)); }
 for (const e of ['play', 'pause']) sound.addEventListener(e, () => { buttons(); remember(); beat(); });
 sound.addEventListener('ended', () => { if (sleepEnd) { sleepEnd = false; buttons(); return; } next(true); });
-sound.addEventListener('timeupdate', () => { const s = cur(); if (!s) return; if (!shell && !counted && sound.currentTime > Math.min(20, (s.dur || 60) / 2)) { counted = true; saved.plays[s.id] = plays(s) + 1; save(); } if (!shell && sleepAt && Date.now() > sleepAt) { sleepAt = 0; sound.pause(); toast('Good night'); } if (Math.abs(sound.currentTime - (saved.last?.t || 0)) > 20) remember(); if (sheet.v > .01) clock(); });
+sound.addEventListener('timeupdate', () => { const s = cur(); if (!s) return; if ((!shell || isTube(s.id)) && !counted && sound.currentTime > Math.min(20, (s.dur || 60) / 2)) { counted = true; saved.plays[s.id] = plays(s) + 1; save(); } if ((!shell || isTube(s.id)) && sleepAt && Date.now() > sleepAt) { sleepAt = 0; sound.pause(); toast('Good night'); } if (Math.abs(sound.currentTime - (saved.last?.t || 0)) > 20) remember(); if (sheet.v > .01) clock(); });
 if (!shell && 'mediaSession' in navigator) for (const [k, f] of [['play', start], ['pause', () => sound.pause()], ['nexttrack', () => next()], ['previoustrack', prev], ['seekto', (d) => { sound.currentTime = d.seekTime; clock(); }]]) try { navigator.mediaSession.setActionHandler(k, f); } catch { /* not offered here */ }
 const total = () => isFinite(sound.duration) && sound.duration ? sound.duration : cur()?.dur || 0;
 /* The line, the time that has passed and the time that is left. While a finger is on the line it shows where you would land. */
@@ -641,7 +659,7 @@ async function sing(s, again) {
 }
 function measure2() { let y = 0; tops = lines.map((p) => { const t = y; y += p.offsetHeight; return t; }); }
 /* Every line has its own place. A new line pulls the others after it, each a little later than the one before. */
-const anchor = () => document.body.classList.contains('quiet') ? .49 : .30;
+const anchor = () => document.body.classList.contains('tube') && !wide ? Math.min(.62, (sat() + 98 + stillBox()[3]) / vh + .10) : document.body.classList.contains('quiet') ? .49 : .30;
 function set3(jump) {
   if (!lines.length) return; const i = Math.max(0, at1), off = vh * anchor() - tops[i] + hand, byHand = $('p-words').classList.contains('hand');
   lines.forEach((p, n) => {
@@ -682,7 +700,7 @@ setInterval(() => { const c = document.body.classList; if (c.contains('words') &
 $('player').addEventListener('pointerdown', awake, true);
 /* The cover shrinks into the corner when the words come, and grows back when they go. */
 function words(on) {
-  const c = document.body.classList; if (c.contains('words') === on) return; const im = $('s-img'), s = cur(); c.toggle('words', on); $('p-lyrics').setAttribute('aria-pressed', on); if (!on) { quiet(false); return; }
+  const c = document.body.classList; if (c.contains('words') === on) return; const im = $('s-img'), s = cur(); c.toggle('words', on); putTube(); $('p-lyrics').setAttribute('aria-pressed', on); if (!on) { quiet(false); return; }
   quietAt = performance.now() + 5200; if (!s) return; song = ''; void sing(s); void colours(s.ak).then((k) => Poster.wash($('p-wash'), pic(s.ak, 1), { w: vw, h: vh, deep: k.deep, light: .56 })).catch(() => {});
   const b = im.getBoundingClientRect(); if (!calm.matches && !wide && b.width) im.animate([{ transform: `translate(${-b.left}px,${artY - b.top}px) scale(${vw / b.width})`, transformOrigin: '0 0', borderRadius: '0px', opacity: .9 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.22,1.02,.3,1)' });
 }
@@ -704,7 +722,7 @@ function drawPlayer() {
   if (vis !== shown) { shown = vis; el.style.visibility = vis ? 'visible' : 'hidden'; el.setAttribute('aria-hidden', !vis); if (vis) clock(); else { words(false); hold(250); freshen(); } }
   /* Fully open, the card hides everything. What lies below keeps its pictures, so nothing has to be drawn when the pull begins. */
   const all1 = p > .998 && sheet.to === 1; if (all1 !== full) { full = all1; $('dock').style.opacity = $('crown').style.opacity = $('top').style.opacity = full ? '0' : ''; }
-  tend(); if (!vis) return; if (p > .5) beat();
+  tend(); if (isTube(cur()?.id)) putTube(); if (!vis) return; if (p > .5) beat();
   const q = Math.min(1, p), l = X + mx.v, t = vh - inset - my.v - mh.v, r = vw - l - mw.v, b = vh - t - mh.v, sl = l * (1 - q), st = t * (1 - q), size = 1 - (l + r) * (1 - q) / vw, high = (vh - st - Math.max(0, b * (1 - q))) / size;
   /* One card: place and size as a whole, its lower end, its corners. */
   if (q > .9995) { if (put(card1, '_open', true)) { const c = card1.style; c.transform = 'none'; c.height = vh + 'px'; c.borderRadius = '0'; } }
@@ -783,8 +801,8 @@ sound.addEventListener('seeked', resync); document.addEventListener('visibilityc
 }
 /* ---------- Sheets ---------- */
 let sheetGo = null;
-function ask(html, on, view) { $('sheet').dataset.is = ''; $('sheet').innerHTML = html; document.body.classList.toggle('open-view', !!view); document.body.classList.add('sheeted'); sheetGo = on; }
-const shut = () => { const c = document.body.classList; if (c.contains('open-view')) $('page').scrollTo({ top: 0, behavior: 'smooth' }); c.remove('sheeted'); setTimeout(() => { if (!c.contains('sheeted')) c.remove('open-view'); }, 300); sheetGo = null; document.activeElement?.blur?.(); };
+function ask(html, on, view) { $('sheet').dataset.is = ''; $('sheet').innerHTML = html; document.body.classList.toggle('open-view', !!view); document.body.classList.add('sheeted'); sheetGo = on; putTube(); }
+const shut = () => { const c = document.body.classList; if (c.contains('open-view')) $('page').scrollTo({ top: 0, behavior: 'smooth' }); c.remove('sheeted'); setTimeout(putTube, 260); setTimeout(() => { if (!c.contains('sheeted')) c.remove('open-view'); }, 300); sheetGo = null; document.activeElement?.blur?.(); };
 $('scrim').onclick = shut;
 { let y = -1, d = 0; const s = $('sheet'); s.addEventListener('pointerdown', (e) => { if (e.target.closest('.tg,.sl,.pickrow,textarea')) return; if (!e.target.closest('.body') || !s.querySelector('.body')?.scrollTop) { y = e.clientY; d = 0; } }); s.addEventListener('pointermove', (e) => { if (y >= 0 && e.pointerType !== 'mouse') d = e.clientY - y; }); const up = () => { if (y >= 0 && d > 70) shut(); y = -1; d = 0; }; s.addEventListener('pointerup', up); s.addEventListener('pointercancel', () => { y = -1; }); }
 const opt = (a, icon, text, more = '') => `<button class="opt" data-do="${a}">${icon}<span>${text}</span>${more}</button>`;
@@ -792,19 +810,19 @@ $('sheet').addEventListener('click', (e) => { const b = e.target.closest('[data-
 const later = (f) => setTimeout(f, 60);
 const REPEAT = ['Repeat', 'Repeat all', 'Repeat one'], sleepOn = () => sleepAt || sleepEnd;
 const trio = () => `<div class="trio"><button data-do="shuffle" aria-pressed="${saved.shuffle}">${I.shuffle}Shuffle</button><button data-do="repeat" aria-pressed="${saved.repeat > 0}">${I.repeat}${REPEAT[saved.repeat]}</button><button data-do="timer" aria-pressed="${!!sleepOn()}">${I.timer}${sleepEnd ? 'This song' : sleepAt ? Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) + ' min' : 'Timer'}</button></div>`;
-function trioGo(a, b, again) { if (a === 'shuffle') acts.shuffle(true); else if (a === 'repeat') { saved.repeat = (saved.repeat + 1) % 3; shell?.repeat(saved.repeat); save(); buttons(); } else if (a === 'timer') { sleepSheet(); return true; } else return false; again(); return true; }
+function trioGo(a, b, again) { if (a === 'shuffle') acts.shuffle(true); else if (a === 'repeat') { saved.repeat = (saved.repeat + 1) % 3; phoneRepeat(); save(); buttons(); } else if (a === 'timer') { sleepSheet(); return true; } else return false; again(); return true; }
 function songMenu(s) {
   const own = page.startsWith('list-') && saved.lists.find((u) => 'list-' + u.id === page && u.ids.includes(s.id)), playing = sheet.to && s === cur(), again = () => songMenu(s);
-  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${playing ? `<div style="height:8px"></div>${trio()}` : ''}${opt('fav', isFav(s.id) ? I.starred : I.star, isFav(s.id) ? 'Remove from favourites' : 'Add to favourites')}${opt('list', I.lists, 'Add to a playlist')}${playing ? '' : opt('next', I.after, 'Play next') + opt('last', I.queue, 'Play last')}${s.online ? opt('more', I.search, 'More by this artist') + (s.page ? opt('page', I.net, 'Open on ' + esc(place2(s))) : '') : opt('album', I.albums, 'Go to album') + opt('cover', I.image, 'Change the cover')}${own ? opt('unlist', I.cross, 'Remove from this playlist') : ''}${s.sample || s.online ? '' : opt('del', I.bin, 'Remove from VORTX')}</div>`, (a) => {
+  ask(`<div class="who">${img(s.ak)}<div><b class="cut">${esc(s.title)}</b><span class="cut">${esc(s.artist)}</span></div></div><div class="body">${playing ? `<div style="height:8px"></div>${trio()}` : ''}${opt('fav', isFav(s.id) ? I.starred : I.star, isFav(s.id) ? 'Remove from favourites' : 'Add to favourites')}${opt('list', I.lists, 'Add to a playlist')}${playing ? '' : opt('next', I.after, 'Play next') + opt('last', I.queue, 'Play last')}${s.online ? (s.id[0] === 'c' ? opt('disc', I.albums, 'Go to album') : '') + opt('more', I.search, 'More by this artist') + (s.page || vidNow(s) ? opt('page', I.net, 'Open on ' + esc(place2(s))) : '') : opt('album', I.albums, 'Go to album') + opt('cover', I.image, 'Change the cover')}${own ? opt('unlist', I.cross, 'Remove from this playlist') : ''}${s.sample || s.online ? '' : opt('del', I.bin, 'Remove from VORTX')}</div>`, (a) => {
     if (trioGo(a, null, again)) return; shut();
     if (a === 'next' || a === 'last') { if (!cur()) { playList([s.id]); return; } a === 'next' ? queue.splice(pos + 1, 0, s.id) : queue.push(s.id); remember(); buttons(); toast(a === 'next' ? 'Plays next' : 'Plays last'); }
-    if (a === 'fav') fav(s.id); if (a === 'album' || a === 'more') toAlbum(s); if (a === 'page') shell?.link?.(s.page);
+    if (a === 'fav') fav(s.id); if (a === 'more') netFind(s.artist.split(/,| & /)[0]); if (a === 'album' || a === 'disc') toAlbum(s); if (a === 'page') shell?.link?.(s.page || 'https://www.youtube.com/watch?v=' + vidNow(s));
     if (a === 'list') later(() => pickList(s.id)); if (a === 'unlist') { own.ids = own.ids.filter((x) => x !== s.id); save(); refresh(); }
     if (a === 'cover') later(() => coverSheet(s));
     if (a === 'del') later(() => ask(`<h3>Remove “${esc(s.title)}” from VORTX?</h3><div class="body"><div class="opt" style="color:var(--soft)">The MP3 file itself stays on your phone.</div>${opt('yes', I.bin, 'Remove')}${opt('no', I.back, 'Keep it')}</div>`, (x) => { shut(); if (x === 'yes') void remove([s.id]); }));
   });
 }
-const toAlbum = (s) => { if (s.online) { netFind(s.artist); return; } if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } go('album-' + s.ak); };
+const toAlbum = (s) => { if (s.id[0] === 'c') { if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } void recordOfSong(s); return; } if (s.online) { netFind(s.artist); return; } if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } go('album-' + s.ak); };
 function pickList(id) { ask(`<h3>Add to a playlist</h3><div class="body">${opt('+', I.plus, 'New playlist')}${saved.lists.map((u) => opt(esc(u.id), I.lists, esc(u.name), `<span class="r">${many(u.ids.length, 'song')}</span>`)).join('')}</div>`, (a) => { if (a === '+') { newList(id); return; } const u = saved.lists.find((x) => x.id === a); if (!u.ids.includes(id)) u.ids.push(id); save(); shut(); toast(`Added to ${u.name}`); stale.add('home'); }); }
 /* A new playlist starts with a lettering of its own, so no two look the same. */
 function newList(id) {
@@ -866,7 +884,7 @@ window.__shared = async () => {
 /* ⋯ on an album or playlist */
 function pageMenu(id) {
   const g = group(id), own = g?.own; if (!g) return;
-  ask(`<div class="who">${faceOf(id, g) ? img(faceOf(id, g)) : ''}<div><b class="cut">${esc(g.title)}</b><span class="cut">${esc(g.artist || many(g.songs.length, 'song'))}</span></div></div><div class="body">${opt('look', I.brush, 'Make it yours<small>Photo, title font, layout and colour</small>')}${g.songs.length ? opt('last', I.queue, 'Play after the current songs') : ''}${g.songs.length && shell ? opt('covers', I.down, 'Find a sharper cover online') : ''}${own ? opt('name', I.songs, 'Rename') + opt('del', I.bin, 'Delete this playlist') : ''}</div>`, (a) => {
+  ask(`<div class="who">${faceOf(id, g) ? img(faceOf(id, g)) : ''}<div><b class="cut">${esc(g.title)}</b><span class="cut">${esc(g.artist || many(g.songs.length, 'song'))}</span></div></div><div class="body">${id.startsWith('net-') ? '' : opt('look', I.brush, 'Make it yours<small>Photo, title font, layout and colour</small>')}${g.songs.length ? opt('last', I.queue, 'Play after the current songs') : ''}${g.songs.length && shell && !id.startsWith('net-') ? opt('covers', I.down, 'Find a sharper cover online') : ''}${own ? opt('name', I.songs, 'Rename') + opt('del', I.bin, 'Delete this playlist') : ''}</div>`, (a) => {
     shut(); if (a === 'look') later(() => customise(id)); if (a === 'last') acts['queue-all'](); if (a === 'covers') acts.covers(); if (a === 'name') later(() => rename(own));
     if (a === 'del') later(() => ask(`<h3>Delete “${esc(own.name)}”?</h3><div class="body"><div class="opt" style="color:var(--soft)">The songs stay in VORTX.</div>${opt('yes', I.bin, 'Delete')}${opt('no', I.back, 'Keep it')}</div>`, (x) => { shut(); if (x !== 'yes') return; saved.lists = saved.lists.filter((u) => u !== own); delete saved.looks[id]; art.delete('look:' + id); void DB.run('art', 'readwrite', (s) => s.delete('look:' + id)).catch(() => {}); save(); stale.add('home'); toast('Playlist deleted'); back(); }));
   });
@@ -884,14 +902,14 @@ function settings() {
   ask(`<h3>Settings</h3><div class="body">${profile()}${shell ? `<div class="set">${updateRow()}</div>` : ''}
     <div class="lab">Liquid glass</div><div class="set"><div class="glassrow">${I.clear}<div class="sl" id="tinted" role="slider" aria-label="Glass, clear to tinted"></div>${I.tinted}</div>${sw1('light', 'Light glass', 'No bending. Fastest on older phones')}</div>
     <div class="lab">Covers</div><div class="set">${sw1('online', 'Find covers online', shell ? 'Sharp covers by song name' : 'Works in the Android app')}${shell ? sw1('mobile', 'Also on mobile data', 'About 200 KB for each cover') + link('look', I.image, 'Look for all covers again', '', `<span id="cv">${coverNews()}</span>`) + link('lack', I.explore, 'Pick missing covers', '', `<span id="cm">${lackNews()}</span>`) : ''}</div>
-    ${shell ? `<div class="lab">Online music</div><div class="set">${link('sources', I.net, 'External Media Sources', modules().length ? `${modules().filter((m) => m.on).length} on` : '', 'Connect open music services')}</div>` : ''}<div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light follows the drums and the bass')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
+    ${shell ? `<div class="lab">Online music</div><div class="set">${link('tube', I.net, 'YouTube search', saved.tube ? 'On' : 'Off', saved.tube ? 'With your own key' : 'Needs your own free key, once')}${link('sources', I.net, 'External Media Sources', modules().length ? `${modules().filter((m) => m.on).length} on` : '', 'Connect open music services')}</div>` : ''}<div class="lab">Lyrics and player</div><div class="set">${sw1('songwords', 'Find lyrics online', shell ? 'By song name, then kept on your phone' : 'Works in the Android app')}${sw1('pulse', 'Living cover', 'Its light follows the drums and the bass')}${sw1('real', 'Show the real file type', 'The badge says MP3 320 kbps where a file is not lossless')}</div>
     <div class="lab">App</div><div class="set">${sw1('haptic', 'Vibration', 'A small tick when you slide between tabs')}${!shell && own ? sw1('samples', 'Sample songs', 'The twelve songs that came with VORTX') : ''}${sw1('fps', 'Show frame rate', 'Check how smooth it runs')}</div>
     <div class="set">${shell ? link('scan', I.repeat, 'Look for new songs', many(all.length, 'song')) + (saved.hide.length ? link('unhide', I.songs, 'Bring back removed songs', saved.hide.length) : '') : link('add', I.plus, 'Add MP3 files', own ? many(own, 'song') : '') + (own ? link('wipe', I.bin, 'Remove all my songs') : '')}</div>
-    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search. What you search for under Online goes to the sources you connected, and to nobody else.' : ''}</div></div>`, (a) => {
+    <div class="setnote">Your music stays on this device. ${shell ? 'For covers and lyrics only the song name, artist, album and length are sent: to Deezer, MusicBrainz, the Cover Art Archive, TheAudioDB and LRCLIB. Covers you pick yourself come from COV, covers.musichoarders.xyz, or a Google picture search. What you search for under Online goes to MusicBrainz, to the sources you connected and, with your key, to YouTube. Search and playback of YouTube songs use YouTube API Services: <button data-do="terms">YouTube Terms</button>, <button data-do="privacy">Google Privacy Policy</button>.' : ''}</div></div>`, (a) => {
     if (a === 'add') { shut(); $('files').click(); }
     if (a === 'me') { photoFor = 'me'; $('photo').click(); }
     if (a === 'look') { shell.forget(); shut(); wantCovers(true); toast('Looking for covers'); }
-    if (a === 'sources') sourceSheet();
+    if (a === 'sources') sourceSheet(); if (a === 'tube') tubeKey(); if (a === 'terms' || a === 'privacy') shell?.link?.(a === 'terms' ? 'https://www.youtube.com/t/terms' : 'https://policies.google.com/privacy');
     if (a === 'lack') { shut(); pickCovers(); }
     if (a === 'scan') { shut(); scan(true); }
     if (a === 'unhide') { saved.hide = []; save(); shut(); refresh(); toast('All songs are back'); }
@@ -907,7 +925,7 @@ const netRules = () => { shell?.online?.(saved.online, saved.mobile); if (saved.
 const tint = (v) => document.documentElement.style.setProperty('--clear', (.30 + v * .6).toFixed(3));
 
 /* ---------- Updates from the project's GitHub releases ---------- */
-let update = { kind: 'idle' };
+const TEST = true; let update = { kind: 'idle' };
 const say = (kind, more = {}) => { update = { ...update, ...more, kind }; { const b = $('sheet').dataset.is === 'settings' && $('sheet').querySelector('[data-do=update]'); if (b) b.outerHTML = updateRow(); } const n = document.querySelector('.news-slot'); if (n) n.innerHTML = newsInner(); };
 const updateRow = () => { const u = update, small = { idle: 'Tap to check for updates', checking: 'Checking', now: 'You have the newest version', new: esc((u.notes || []).join('. ') || 'A new version is ready'), busy: esc(u.text || 'Downloading'), ready: 'Downloaded. Tap to install', error: esc(u.text || '') }[u.kind];
   return `<button data-do="update">${I.down}<div class="x">${u.kind === 'new' || u.kind === 'ready' ? `Update to version ${esc(u.version)}` : `Version ${esc(shell.version())}`}<small>${small}</small>${u.kind === 'busy' ? `<div class="bar"><i style="width:${u.percent || 0}%"></i></div>` : ''}</div></button>`; };
@@ -917,6 +935,7 @@ const lackCard = () => shell && lacking > 0 && lacking !== saved.lackSeen ? `<bu
 const news = () => `<div class="news-slot">${newsInner()}</div>`;
 /* The newest version lies in the project itself, in the branch "updates": a small note (latest.json) and the APK. */
 async function check(quiet) {
+  if (TEST) { if (!quiet) say('error', { text: 'This is a test app. It does not update itself.' }); return; }
   if (!shell || ['checking', 'busy'].includes(update.kind)) return;
   if (!quiet) say('checking');
   try {
@@ -1008,16 +1027,16 @@ window.__access = (yes) => { access = yes ? 'yes' : 'no'; if (yes) { scanning = 
 window.__back = () => { if (document.body.classList.contains('sheeted')) shut(); else if (sheet.to) closePlayer(); else if (page) back(); else if (tab === 4 && $('q').value) $('clear').click(); else if (tab) go('home'); else return false; return true; };
 window.__shown = () => { if (access !== 'yes' && shell.access() === 'yes') window.__access(true); if (Date.now() - (saved.checked || 0) > 20 * 60e3) void check(true); };
 window.__toast = (t) => toast(t);
-let toastJob = 0; function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastJob); if (!stay) toastJob = setTimeout(() => $('toast').classList.remove('on'), 2200); }
+const hush = () => { clearTimeout(toastJob); $('toast').classList.remove('on'); }; let toastJob = 0; function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastJob); if (!stay) toastJob = setTimeout(() => $('toast').classList.remove('on'), 2200); }
 function fav(id) { saved.favs = isFav(id) ? saved.favs.filter((x) => x !== id) : [id, ...saved.favs]; save(); buttons(); toast(isFav(id) ? 'Added to favourites' : 'Removed from favourites'); stale.add('home'); if (page === 'list-favs') void openPage(page, true); }
 
 /* ---------- Online music ---------- */
 /* This is the bridge between three things that do not know each other: the sources (sources.js), the search page, and the player.
    A song from a source gets the same shape as one from the phone, so queue, player, lyrics and playlists take it as it is. It
    never mixes into the library, and it carries the name of its source wherever it shows up. */
-const NET = { on: false, lang: '', from: '', key: '', busy: 0, found: null, bad: [] }, answers = new Map(); let netNo = 0;
+const NET = { on: false, kind: 'all', people: null, discs: null, libBad: '', lang: '', from: '', key: '', busy: 0, found: null, bad: [] }, answers = new Map(); let netNo = 0;
 const LANGS = [['', 'Any language'], ...['Hindi', 'Punjabi', 'English', 'Tamil', 'Telugu', 'Haryanvi', 'Bhojpuri', 'Marathi', 'Bengali', 'Gujarati', 'Malayalam', 'Kannada', 'Urdu', 'Korean', 'Spanish'].map((x) => [x.toLowerCase(), x])];
-const isNet = (id) => !!id && id.startsWith('x-'), modules = () => saved.sources || [], moduleOf = (k) => modules().find((m) => m.id === k), moduleOn = (k) => !!moduleOf(k)?.on, place2 = (s) => moduleOf(s.online)?.source.name || 'Online';
+const isNet = (id) => !!id && /^[xyc]-/.test(id), modules = () => saved.sources || [], TUBE = { id: 'youtube', get on() { return !!saved.tube; }, source: { name: 'YouTube', version: '1' } }, moduleOf = (k) => k === 'youtube' ? TUBE : modules().find((m) => m.id === k), moduleOn = (k) => !!moduleOf(k)?.on, place2 = (s) => moduleOf(s.online)?.source.name || 'Online';
 const badge = (s) => s.online ? `<i class="src">${esc(place2(s))}</i>` : '';
 /* The app does the asking: only over https, only the servers a source named, and nothing about the person goes along. */
 const reach = (url, hosts) => new Promise((ok, no) => {
@@ -1038,39 +1057,53 @@ async function trial(s, values, step = () => {}) {
 const saying = (e) => e instanceof Sources.Refused ? e : new Sources.Refused('Something went wrong', 'Try again in a moment.');
 
 function netSong(from, o) {
-  const id = o.key || `x-${from}-${/^[\w-]{1,40}$/.test(o.id) ? o.id : slug(o.id)}`, s = { albumArtist: '', track: 0, disc: 1, kbps: 0, fmt: '', added: 0, id, ak: id, online: from, title: o.title, artist: o.artist, album: o.album || '', genre: o.genre || '', year: o.year || '', dur: o.dur || 0, cover: o.cover, audio: o.audio, page: o.page };
-  songs.set(id, s); if (!art.has(id)) art.set(id, { full: `net/${id}?big`, thumb: `net/${id}` }); return s;
+  const id = o.key || `x-${from}-${/^[\w-]{1,40}$/.test(o.id) ? o.id : slug(o.id)}`, ak = o.ak || id, s = { albumArtist: o.albumArtist || '', track: o.track || 0, disc: 1, kbps: 0, fmt: '', added: 0, at: o.at || 0, id, ak, online: from, title: o.title, artist: o.artist, album: o.album || '', genre: o.genre || '', year: o.year || '', dur: o.dur || 0, cover: o.cover, audio: o.audio, page: o.page };
+  songs.set(id, s); if (!art.has(ak)) art.set(ak, { full: `net/${ak}?big`, thumb: `net/${ak}` }); return s;
 }
 /* Tells the app where the sound and the picture of a song are. A source that is switched off gives no sound. */
-const know = (l) => { if (l.length) shell?.know?.(JSON.stringify(l.map((s) => ({ id: s.id, title: s.title, artist: s.artist, album: s.album, art: s.cover, url: moduleOn(s.online) ? s.audio : '' })))); return l; };
+const know = (l) => { if (l.length) shell?.know?.(JSON.stringify([...l.map((s) => ({ id: s.id, title: s.title, artist: s.artist, album: s.album, art: s.cover, url: moduleOn(s.online) ? s.audio : '' })), ...new Map(l.filter((s) => s.ak !== s.id).map((s) => [s.ak, { id: s.ak, title: s.album, artist: s.albumArtist || s.artist, art: s.cover }])).values()])); return l; };
 /* Only what is in the queue, in the favourites or in a playlist is remembered. */
-function keepNet() { const o = {}; for (const id of [...(saved.last?.queue || []), ...saved.favs, ...saved.lists.flatMap((u) => u.ids)]) { const s = isNet(id) && !o[id] && songs.get(id); if (s) o[id] = { from: s.online, title: s.title, artist: s.artist, album: s.album, genre: s.genre, year: s.year, dur: s.dur, cover: s.cover, audio: s.audio, page: s.page }; } saved.net = o; }
+function keepNet() { const o = {}; for (const id of [...(saved.last?.queue || []), ...saved.favs, ...saved.lists.flatMap((u) => u.ids)]) { const s = isNet(id) && !o[id] && songs.get(id); if (s) o[id] = { from: s.online, title: s.title, artist: s.artist, album: s.album, genre: s.genre, year: s.year, dur: s.dur, cover: s.cover, audio: s.audio, page: s.page, ...(s.ak === id ? {} : { ak: s.ak, track: s.track, albumArtist: s.albumArtist }), ...(s.at ? { at: s.at } : {}) }; } saved.net = o; }
 function netBack() { know(Object.entries(saved.net || {}).filter(([, o]) => moduleOf(o.from)).map(([id, o]) => songs.get(id) || netSong(o.from, { ...o, key: id }))); }
 
 /* One question goes to every source that is on. Their songs come in turns: the best of each first. */
 async function goNet() {
-  const q = $('q').value.trim(); $('q').blur(); if (!q && !NET.lang) return; const l = modules().filter((m) => m.on), key = [NET.lang, q.toLowerCase(), l.map((m) => m.id + m.source.version)].join('|'), no = ++netNo; if (!l.length) { netShow(); return; }
-  if (q) { saved.asked = [q, ...(saved.asked || []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8); save(); } NET.key = key; NET.bad = []; const was = answers.get(key); if (was) { NET.found = was; NET.busy = 0; netShow(); $('search').scrollTop = 0; return; }
+  const q = $('q').value.trim(); $('q').blur(); if (!q && !NET.lang) return; const l = modules().filter((m) => m.on), key = netKey(q), no = ++netNo; if (saved.tube) l.unshift(TUBE); if (q) void shelvesFor(q, no); if (!l.length) { NET.key = key; NET.found = []; NET.bad = []; NET.busy = 0; remind(q); netShow(); return; }
+  remind(q); NET.key = key; NET.bad = []; const was = answers.get(key); if (was) { NET.found = was; NET.busy = 0; netShow(); $('search').scrollTop = 0; return; }
   const words = q ? (NET.lang && !q.toLowerCase().includes(NET.lang) ? `${q} ${NET.lang}` : q) : `${NET.lang} songs`, got = l.map(() => []); NET.found = []; NET.busy = l.length; netShow(); $('search').scrollTop = 0;
-  await Promise.all(l.map(async (m, i) => { try { got[i] = know((await Sources.search(m.source, words, reach, m.values)).map((o) => netSong(m.id, o))); } catch (e) { if (no === netNo) NET.bad.push(m.source.name + ': ' + saying(e).message); } if (no !== netNo) return; NET.busy--; const all = []; for (let k = 0; k < Math.max(...got.map((g) => g.length)); k++) for (const g of got) if (g[k]) all.push(g[k]); NET.found = all; netShow(); }));
+  await Promise.all(l.map(async (m, i) => { try { got[i] = m === TUBE ? await tubeSearch(words, LANG2[NET.lang]) : know((await Sources.search(m.source, words, reach, m.values)).map((o) => netSong(m.id, o))); } catch (e) { if (no === netNo) NET.bad.push(m === TUBE ? plainly(e.message) : m.source.name + ': ' + saying(e).message); } if (no !== netNo) return; NET.busy--; const all = l[0] === TUBE ? [...got[0]] : [], rest = l[0] === TUBE ? got.slice(1) : got; for (let k = 0; k < Math.max(0, ...rest.map((g) => g.length)); k++) for (const g of rest) if (g[k]) all.push(g[k]); NET.found = all; netShow(); }));
   if (no === netNo && !NET.bad.length) { answers.set(key, NET.found); if (answers.size > 30) answers.delete(answers.keys().next().value); }
 }
 function netShow() { if (tab === 4 && !page && NET.on) render('search'); else stale.add('search'); }
 const netFound = () => (NET.found || []).filter((s) => !NET.from || s.online === NET.from);
 const swap = () => `<div class="sorts"><button data-act="net" data-net="here" aria-pressed="${!NET.on}">On this phone</button><button data-act="net" data-net="there" aria-pressed="${NET.on}">Online</button></div>`;
+const LANG2 = { hindi: 'hi', punjabi: 'pa', english: 'en', tamil: 'ta', telugu: 'te', haryanvi: 'hi', bhojpuri: 'hi', marathi: 'mr', bengali: 'bn', gujarati: 'gu', malayalam: 'ml', kannada: 'kn', urdu: 'ur', korean: 'ko', spanish: 'es' };
+const netKey = (q) => [NET.lang, q.toLowerCase(), !!saved.tube, modules().filter((m) => m.on).map((m) => m.id + m.source.version)].join('|');
+const remind = (q) => { if (q) { saved.asked = [q, ...(saved.asked || []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8); save(); } };
+/* Artists and albums come from the open library, one after the other, while the songs come from YouTube. */
+async function shelvesFor(q, no) {
+  NET.people = NET.discs = null; NET.libBad = ''; const got = (k, v) => { if (no !== netNo) return; NET[k] = v; netShow(); };
+  try { got('people', await findPeople(q)); got('discs', await findRecords(q)); } catch (e) { if (no !== netNo) return; NET.people ||= []; NET.discs ||= []; NET.libBad = libSays(e); netShow(); }
+}
 function netPage() {
-  const chip = (k, v, t, on) => `<button data-act="net" data-net="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`, q = $('q').value.trim(), on = modules().filter((m) => m.on), fresh = NET.key === [NET.lang, q.toLowerCase(), on.map((m) => m.id + m.source.version)].join('|');
+  const chip = (k, v, t, on) => `<button data-act="net" data-net="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`, q = $('q').value.trim(), on = [...(saved.tube ? [TUBE] : []), ...modules().filter((m) => m.on)], fresh = NET.key === netKey(q), K = NET.kind;
   let h = swap(); if (!shell) return h + '<div class="empty"><b>Online music plays in the Android app</b>This page only has the songs you add.</div>';
-  if (!on.length) return h + `<div class="empty"><b>${modules().length ? 'All sources are switched off' : 'No source connected yet'}</b>${modules().length ? 'Switch one on to search online.' : 'Connect an open music service once, then search it here.'}</div><div class="pair"><button class="pill fill" data-act="net" data-net="set">${I.net}External Media Sources</button></div>`;
-  h += `<div class="sorts slide">${LANGS.map((l) => chip('lang', l[0], l[1], NET.lang === l[0])).join('')}</div>`; if (on.length > 1) h += `<div class="sorts slide">${chip('from', '', 'All sources', !NET.from)}${on.map((m) => chip('from', m.id, m.source.name, NET.from === m.id)).join('')}</div>`;
-  if (!fresh) return h + (q || NET.lang ? `<div class="pair"><button class="pill fill" data-act="net" data-net="ask">${I.search}Search online</button></div>` : '') + (q ? '' : (saved.asked || []).length ? `<h2>Searched before</h2><div class="rows">${saved.asked.map((x) => `<div class="row" role="button" tabindex="0" data-act="net" data-net="again" data-v="${esc(x)}"><div class="txt"><b class="cut">${esc(x)}</b></div></div>`).join('')}</div>` : `<div class="empty"><b>Search ${esc(on.map((m) => m.source.name).join(', '))}</b>Type a song or an artist, choose a language if you like, then press search.</div>`);
-  const l = netFound(); return h + (l.length ? `<div class="rows">${l.map((s) => row(s, 'net', { time: 1 })).join('')}</div>` : NET.busy ? '<div class="note">Looking…</div>' : NET.bad.length ? '' : `<div class="empty"><b>Nothing found online</b>Try other words, or only the name of the artist.</div>`) + NET.bad.map((x) => `<div class="note">${esc(x)}</div>`).join('');
+  h += `<div class="sorts slide">${[['all', 'All'], ['songs', 'Songs'], ['artists', 'Artists'], ['albums', 'Albums']].map((x) => chip('kind', x[0], x[1], K === x[0])).join('')}</div>`; if (K === 'all' || K === 'songs') h += `<div class="sorts slide" data-keep="lang">${LANGS.map((l) => chip('lang', l[0], l[1], NET.lang === l[0])).join('')}</div>`;
+  if (on.length > 1 && K === 'songs') h += `<div class="sorts slide">${chip('from', '', 'All sources', !NET.from)}${on.map((m) => chip('from', m.id, m.source.name, NET.from === m.id)).join('')}</div>`;
+  if (!saved.tube) h += `<button class="news" data-act="net" data-net="key">${I.net}<div><b>Turn on YouTube search</b><span>Needs your own free Google key, once. Artists and albums work without it</span></div></button>`;
+  if (!fresh) return h + (q || NET.lang ? `<div class="pair" style="margin-top:16px"><button class="pill fill" data-act="net" data-net="ask">${I.search}Search online</button></div>` : '') + (q ? '' : (saved.asked || []).length ? `<h2>Searched before</h2><div class="rows">${saved.asked.map((x) => `<div class="row" role="button" tabindex="0" data-act="net" data-net="again" data-v="${esc(x)}"><div class="txt"><b class="cut">${esc(x)}</b></div></div>`).join('')}</div>` : '<div class="empty"><b>Search all the music there is</b>Type a song, an artist or an album, then press search.</div>');
+  const l = netFound(), wait = '<div class="note">Looking…</div>', note = (t) => `<div class="note">${esc(t)}</div>`, short = K === 'all' && l.length > 6, asked1 = on.length > 0;
+  const songs1 = () => (K === 'all' && (l.length || NET.busy) ? `<h2 ${short ? 'data-act="net" data-net="kind" data-v="songs"' : ''}>Songs${short ? I.into : ''}</h2>` : '') + (l.length ? `<div class="rows">${(short ? l.slice(0, 6) : l).map((s) => row(s, 'net', { time: 1 })).join('')}</div>` : NET.busy ? wait : NET.bad.length || !asked1 ? '' : K === 'songs' ? '<div class="empty"><b>No songs found</b>Try other words, or only the name of the artist.</div>' : '') + NET.bad.map(note).join('');
+  const part = (title, v, card1, box) => v?.length ? (K === 'all' ? `<h2>${title}</h2>` : '') + `<div class="${K === 'all' ? 'shelf' : box}">${v.map(card1).join('')}</div>` : v || !q ? (K === 'all' ? '' : NET.libBad ? '' : `<div class="empty"><b>Nothing found</b>Try the name in English letters.</div>`) : K === 'all' && !NET.people ? '' : wait;
+  if (K === 'songs') return h + songs1(); if (K === 'artists') return h + part('Artists', NET.people, faceCard, 'faces') + (NET.libBad ? note(NET.libBad) : ''); if (K === 'albums') return h + part('Albums', NET.discs, discCard, 'grid') + (NET.libBad ? note(NET.libBad) : '');
+  const none = !l.length && !NET.busy && NET.people && !NET.people.length && NET.discs && !NET.discs.length && !NET.libBad && !NET.bad.length; return h + (none ? '<div class="empty"><b>Nothing found online</b>Try other words, or only the name of the artist.</div>' : songs1() + part('Artists', NET.people, faceCard) + part('Albums', NET.discs, discCard) + (NET.libBad ? note(NET.libBad) : ''));
 }
 const netTaps = {
   here: () => { NET.on = false; render('search'); }, there: () => { NET.on = true; render('search'); if ($('q').value.trim()) void goNet(); }, set: () => sourceSheet(), ask: () => void goNet(), again: (d) => { $('q').value = d.v; $('clear').hidden = false; void goNet(); },
-  lang: (d) => { NET.lang = d.v; const x = $('search').querySelector('.slide')?.scrollLeft || 0; render('search'); const e = $('search').querySelector('.slide'); if (e) e.scrollLeft = x; if ($('q').value.trim() || d.v) void goNet(); }, from: (d) => { NET.from = d.v; render('search'); },
+  kind: (d) => { NET.kind = d.v; NET.from = ''; render('search'); $('search').scrollTop = 0; }, key: () => tubeKey(), who: (d) => void openPerson(d.id), disc: (d) => void openRecord(d.id),
+  lang: (d) => { NET.lang = d.v; const x = $('search').querySelector('[data-keep]')?.scrollLeft || 0; render('search'); const e = $('search').querySelector('[data-keep]'); if (e) e.scrollLeft = x; if ($('q').value.trim() || d.v) void goNet(); }, from: (d) => { NET.from = d.v; render('search'); },
 };
-const netFind = (words) => { if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } NET.on = true; NET.lang = NET.from = ''; $('q').value = words; $('clear').hidden = false; stale.add('search'); go('search'); void goNet(); };
+const netFind = (words) => { NET.kind = 'all'; if (sheet.to) { sheet.to = 0; trail = trail.filter((x) => x !== 'player'); wake(); } NET.on = true; NET.lang = NET.from = ''; $('q').value = words; $('clear').hidden = false; stale.add('search'); go('search'); void goNet(); };
 
 /* ---------- External Media Sources: connect, switch, update, remove ---------- */
 const EXAMPLE = () => 'https://github.com/' + (shell?.repo?.() || 'subhanshu08dec-dev/vortx');
@@ -1120,9 +1153,205 @@ function aboutSource(m) { const s = m.source; ask(`<h3>${esc(s.name)}</h3><div c
 function afterSources() { answers.clear(); NET.key = ''; if (!moduleOn(NET.from)) NET.from = ''; know([...songs.values()].filter((s) => s.online)); stale.add('home'); netShow(); }
 function switchSource(m, v) { m.on = v; save(); tickle(8); afterSources(); if (!v && cur()?.online === m.id && !sound.paused) sound.pause(); }
 function dropSource(m) {
-  const gone = (id) => songs.get(id)?.online === m.id, now = queue[pos]; if (gone(now)) sound.pause(); saved.sources = modules().filter((x) => x !== m); saved.favs = saved.favs.filter((x) => !gone(x)); for (const u of saved.lists) u.ids = u.ids.filter((x) => !gone(x)); order = order.filter((x) => !gone(x));
+  const gone = (id) => songs.get(id)?.online === m.id, now = queue[pos]; if (gone(now)) sound.pause(); if (m !== TUBE) saved.sources = modules().filter((x) => x !== m); else nets.clear(); saved.favs = saved.favs.filter((x) => !gone(x)); for (const u of saved.lists) u.ids = u.ids.filter((x) => !gone(x)); order = order.filter((x) => !gone(x));
   if (queue.some(gone)) { queue = queue.filter((x) => !gone(x)); pos = queue.indexOf(now); if (pos < 0) { saved.last = null; setUp(); sound.src = ''; layout(); } remember(); } for (const [id, s] of songs) if (s.online === m.id) { songs.delete(id); art.delete(id); } afterSources(); saveNow(); toast(`${m.source.name} removed`);
 }
+/* ---------- The open music library: artists, albums and their songs ---------- */
+/* MusicBrainz knows who made what: artists, albums, track lists, lengths, years. The Cover Art Archive has the covers. Both are
+   open to everyone and need no key, so looking around costs none of the YouTube searches. A song from here has no sound of its
+   own: it is looked up on YouTube when it is played, see tube.js. */
+const shelves = new Map(), nets = new Map(), folk = new Map();
+const library = (path) => {
+  path = path.replace(/[()!'~]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()); if (shelves.has(path)) return shelves.get(path);
+  const p = new Promise((ok, no) => {
+    if (!shell?.library) { no(new Error('app')); return; } const n = ++askNo, late = setTimeout(() => { if (asked.delete(n)) no(new Error('offline')); }, 40000);
+    asked.set(n, (t) => { clearTimeout(late); if (!t) { no(new Error(t === null ? 'offline' : 'busy')); return; } try { ok(JSON.parse(t)); } catch { no(new Error('odd')); } }); shell.library(n, path);
+  });
+  p.catch(() => shelves.delete(path)); shelves.set(path, p); if (shelves.size > 80) shelves.delete(shelves.keys().next().value); return p;
+};
+const libSays = (e) => e.message === 'offline' ? 'No internet, or the music library did not answer.' : 'The music library is busy. Try again in a moment.';
+const wordsOf = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+const credit = (l) => (l || []).map((c) => c.name + (c.joinphrase || '')).join('').trim(), lucene = (t) => t.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ').replace(/\s+/g, ' ').trim();
+const coverOf = (rg) => `https://coverartarchive.org/release-group/${rg}/front-500`;
+/* A picture has a name of its own (a: album, p: person), so all songs of an album share it. */
+const face3 = (k, title, artist, cover) => { if (!art.has(k)) { art.set(k, { full: `net/${k}?big`, thumb: `net/${k}` }); shell?.know?.(JSON.stringify([{ id: k, title, artist, art: cover || '' }])); } return k; };
+const personOf = (a, more = {}) => { const was = folk.get(a.id), p = { id: a.id, name: a.name, about: '', ...was, ...more }; folk.set(a.id, p); face3('p-' + a.id, a.name, ''); return p; };
+const recordOf = (g) => { const who = g['artist-credit']?.[0]?.artist, kinds = [g['primary-type'], ...(g['secondary-types'] || [])], tags = (g.tags || []).filter((t) => t.count > 0 && !/^\d|\d0s$/.test(t.name)).sort((a, b) => b.count - a.count); return { id: g.id, title: g.title, artist: credit(g['artist-credit']), who: who && { id: who.id, name: who.name }, year: (g['first-release-date'] || '').slice(0, 4), date: g['first-release-date'] || '', single: kinds[0] === 'Single', kinds, genre: tags[0] ? tags[0].name.replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : '' }; };
+const worthy = (r) => !r.kinds.some((k) => /interview|audiobook|spokenword|audio drama|field recording/i.test(k || ''));
+const newest = (a, b) => b.date.localeCompare(a.date);
+const once = (l) => { const seen = new Set(); return l.filter((x) => !seen.has(x.id) && seen.add(x.id)); };
+const records = new Map(), keepRecord = (r) => { records.set(r.id, r); face3('a-' + r.id, r.title, r.artist, coverOf(r.id)); return r; };
+
+/* Searching. The library answers with everything that is only a little alike, so what does not carry the words is left out. */
+async function findPeople(q) {
+  const j = await library('artist?fmt=json&limit=15&query=' + encodeURIComponent(lucene(q))), mine = wordsOf(q);
+  const near = (n) => { const w = wordsOf(n); return w.length && (w.every((x) => mine.includes(x)) || mine.every((x) => w.some((y) => y.startsWith(x)))); };
+  return (j.artists || []).filter((a) => a.name && !/^(various artists|\[.*\])$/i.test(a.name) && [a.name, a['sort-name'], ...(a.aliases || []).map((x) => x.name)].some(near)).sort((a, b) => (wordsOf(b.name).join() === mine.join()) - (wordsOf(a.name).join() === mine.join()) || b.score - a.score).slice(0, 10)
+    .map((a) => personOf(a, { about: [a.disambiguation || (a.type === 'Group' ? 'Group' : ''), a.area?.name].filter(Boolean).join(' · ') }));
+}
+async function findRecords(q) {
+  const c = lucene(q), j = await library('release-group?fmt=json&limit=60&query=' + encodeURIComponent(`releasegroup:"${c}"^3 OR artist:"${c}"^2 OR releasegroup:(${c})`)), mine = wordsOf(q);
+  const has = (r) => { const w = wordsOf(`${r.title} ${r.artist}`); return mine.every((x) => w.some((y) => y.startsWith(x))); }, titled = (r) => { const t = wordsOf(r.title); return mine.every((x) => t.some((y) => y.startsWith(x))) && t.length <= mine.length + 4; };
+  return (j['release-groups'] || []).map(recordOf).filter((r) => worthy(r) && has(r)).sort((a, b) => titled(b) - titled(a) || a.single - b.single || newest(a, b)).slice(0, 30).map(keepRecord);
+}
+const faceCard = (p) => `<button class="face" data-act="net" data-net="who" data-id="${esc(p.id)}">${img('p-' + p.id, 0, 'loading="lazy"')}<b class="cut">${esc(p.name)}</b></button>`;
+const discCard = (r) => `<button class="card" data-act="net" data-net="disc" data-id="${esc(r.id)}">${img('a-' + r.id, 0, 'loading="lazy"')}<b class="cut">${esc(r.title)}</b><span class="cut">${esc([r.single && 'Single', r.year, r.artist].filter(Boolean).slice(0, 2).join(' · '))}</span></button>`;
+
+/* An album: the list of songs from its best known edition. */
+async function openRecord(id, quietly) {
+  const key = 'net-a-' + id; if (nets.has(key)) { if (!quietly) go(key); return key; } const r = records.get(id); if (!r) return ''; if (!quietly) toast('Opening', true);
+  try {
+    const at = 'release?fmt=json&limit=8&inc=recordings+artist-credits+media&release-group=' + id; let l = (await library(at + '&status=official')).releases || []; if (!l.length) l = (await library(at)).releases || [];
+    const songsIn = (x) => (x.media || []).filter((m) => !/dvd|blu-?ray|vhs/i.test(m.format || '')).flatMap((m) => (m.tracks || []).filter((t) => t.recording && !t.recording.video).map((t) => ({ ...t, disc: m.position || 1 }))), much = l.map((x) => songsIn(x).length).sort((a, b) => a - b), usual = much[much.length >> 1] || 0;
+    const mark = (x) => { const n = songsIn(x).length; return (n ? 0 : -99) - Math.abs(n - usual) * .5 + (/digital/i.test(x.media?.[0]?.format || '') ? 2 : 0) + (x['text-representation']?.script === 'Latn' ? 1.5 : 0) + (/^(IN|XW)$/.test(x.country || '') ? 1 : 0); }, best = [...l].sort((a, b) => mark(b) - mark(a))[0], tracks = best ? songsIn(best) : [];
+    if (!tracks.length) { toast('The library has no songs for this one yet'); return ''; }
+    const made = tracks.map((t, i) => netSong('youtube', { key: 'c-' + t.recording.id, title: t.title, artist: credit(t['artist-credit']) || r.artist, album: r.title, albumArtist: r.artist, track: i + 1, disc: 1, dur: Math.round((t.length || t.recording.length || 0) / 1000), year: r.year, genre: r.genre, ak: 'a-' + id, cover: coverOf(id) }));
+    for (const t of tracks) for (const c of t['artist-credit'] || []) if (c.artist) folk.set(c.artist.id, folk.get(c.artist.id) || { id: c.artist.id, name: c.artist.name, about: '' });
+    know(made); nets.set(key, { title: r.title, artist: r.artist, who: r.who, songs: made, art: 'a-' + id, year: r.year, genre: r.genre, album: true, shelves: [] });
+  } catch (e) { toast(libSays(e)); return ''; }
+  if (quietly) return key; hush(); go(key); if (r.who && !/^various artists$/i.test(r.who.name)) void worksOf(r.who.id).then((w) => { const g = nets.get(key), more = [...w.albums, ...w.singles].filter((x) => x.id !== id).slice(0, 14); if (more.length) { g.shelves = [['More by ' + r.who.name, more.map(discCard).join('')]]; if (page === key) void openPage(key, true); } }).catch(() => {});
+  return key;
+}
+/* What an artist made, and where they sing on somebody else's record: in films that is most of it. */
+async function worksOf(id) {
+  const l = async (kind) => ((await library(`release-group?fmt=json&limit=100&inc=artist-credits&type=${kind}&artist=${id}`))['release-groups'] || []).map(recordOf).filter(worthy).sort(newest).map(keepRecord), albums = await l('album|ep'); return { albums, singles: await l('single') };
+}
+const guestOf = async (id) => { const j = await library(`release?fmt=json&limit=100&inc=release-groups+artist-credits&status=official&track_artist=${id}`); return once((j.releases || []).filter((x) => x['release-group']).map((x) => recordOf({ 'artist-credit': x['artist-credit'], ...x['release-group'] }))).filter(worthy).sort(newest).map(keepRecord); };
+async function openPerson(id) {
+  const key = 'net-p-' + id, p = folk.get(id); if (!p) return; if (nets.has(key)) { go(key); return; }
+  face3('p-' + id, p.name, ''); const g = { title: p.name, songs: [], art: 'p-' + id, person: true, about: p.about, shelves: [], wait: saved.tube ? 2 : 1, note: saved.tube ? '' : 'Turn on YouTube search to see and play the top songs.' }; nets.set(key, g); go(key);
+  const again = () => { if (page === key) void openPage(key, true); }, shelf = (t, l) => { if (l.length) g.shelves.push([t, l.slice(0, 40).map(discCard).join('')]); };
+  if (saved.tube) void tubeSearch(p.name + ' songs').then((l) => { g.songs = l.slice(0, 15); }, (e) => { g.note = plainly(e.message); }).then(() => { g.wait--; again(); });
+  try { const w = await worksOf(id); shelf('Albums', w.albums); shelf('Singles', w.singles); again(); const have = new Set([...w.albums, ...w.singles].map((x) => x.id)); shelf('Appears on', (await guestOf(id)).filter((x) => !have.has(x.id))); } catch (e) { if (!g.shelves.length) { g.note ||= libSays(e); nets.delete(key); nets.set(key, g); g.again = true; } }
+  g.wait--; again();
+}
+const recordOfSong = async (s) => { const id = s.ak.slice(2); if (!records.has(id)) keepRecord({ id, title: s.album, artist: s.albumArtist || s.artist, who: null, year: s.year, date: '', single: false, kinds: [], genre: s.genre }); await openRecord(id); };
+/* ---------- YouTube: its official search and its official player ---------- */
+/* The search needs a key of the person's own, about 100 searches a day. The player is YouTube's own, in a view above the page
+   (Tube.java): always in sight, its ads left alone, silent when the app is out of sight. */
+const isTube = (id) => !!id && /^[yc]-/.test(id), YT = 'https://www.googleapis.com/youtube/v3/', FRESH = 28 * 864e5;
+const region2 = () => /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'IN' : (navigator.language.split('-')[1] || 'IN').toUpperCase().slice(0, 2);
+async function askTube(what, o, key = saved.tube) {
+  let r; try { r = await fetch(YT + what + '?' + new URLSearchParams({ ...o, key }), { signal: AbortSignal.timeout(15000), cache: 'no-store' }); } catch { throw new Error('offline'); }
+  const j = await r.json().catch(() => null); if (r.ok && j) return j; const e = j?.error; throw new Error(e?.details?.find((x) => x.reason)?.reason || e?.errors?.[0]?.reason || e?.status || 'status ' + r.status);
+}
+const plainly = (m) => /offline/.test(m) ? 'No internet, or YouTube did not answer.' : /quota|rateLimit/i.test(m) ? 'Today’s free YouTube searches are used up. They come back in the early afternoon.' : /API_KEY_INVALID|keyInvalid|badRequest|INVALID_ARGUMENT/i.test(m) ? 'YouTube does not know this key. Check it in Settings.' : /accessNotConfigured|SERVICE_DISABLED/i.test(m) ? 'The key is right, but “YouTube Data API v3” is not turned on yet. Do step 1, wait a minute, try again.' : /BLOCKED|forbidden|ipReferer/i.test(m) ? 'This key does not allow YouTube search. Remove its restrictions on the Google page.' : 'YouTube did not answer. Try again in a moment.';
+const seconds = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || '') || []; return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0); };
+const face2 = (t) => (t?.maxres || t?.standard || t?.high || t?.medium || t?.default)?.url || '';
+/* The names on YouTube carry a lot: "Artist - Song (Official Video) | Film | Label". The song and the artist are taken out of
+   them, so the lyrics can be found. Where it is not clear, the name stays as it is. */
+const JUNK = /\s*[([][^)\]]*\b(?:official|video|audio|lyrics?|lyrical|visuali[sz]er|full|hd|4k|8k|song|remaster(?:ed)?|out now|music)\b[^)\]]*[)\]]/gi;
+const TAILS = [/\s+[-:]?\s*(?:(?:full|official|latest|new|4k|hd|lyrical|music)\s+)*(?:video|audio)\s+songs?\b.*$/i, /\s+[-:]?\s*(?:full|official|latest|new)\s+(?:(?:full|official|music|lyrical?|punjabi|hindi|bollywood)\s+)*(?:songs?|video|audio|lyrical?|visuali[sz]er)\b.*$/i, /\s+[-:]?\s*(?:with\s+)?(?:lyrics|lyrical)\b.*$/i, /\s+(?:music\s+)?(?:video|audio)(?:\s+(?:hd|4k|\d{4}))*$/i];
+const cutTail = (t) => { for (const x of TAILS) { const n = t.replace(x, '').trim(); if (n.length > 1) t = n; } return (t.match(/["“”]/g) || []).length % 2 ? t.replace(/\s*["“”][^"“”]*$/, '') || t : t; };
+/* A label's channel says nothing about who sings. Then a name counts that is known from the library or from the phone. */
+const knownIn = (t) => { const w = ' ' + wordsOf(t).join(' ') + ' ', l = [...folk.values()].map((p) => p.name); for (const s of all) l.push(s.artist); return [...new Set(l)].filter((n) => { const x = wordsOf(n).join(' '); return x.includes(' ') && w.includes(' ' + x + ' '); }).slice(0, 3); };
+function neat(title, channel) {
+  const auto = /\s+-\s+Topic$/.test(channel), by = channel.replace(/\s+-\s+Topic$/, '').replace(/VEVO$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); if (auto) return { title, artist: by };
+  /* "Song (Official Video) Artist | Film": what stands behind the bracket is who sings. */
+  const b = /^([^|｜([]{2,}?)\s*[([][^)\]]*\b(?:official|video|audio|lyrics?|lyrical|visuali[sz]er|full)\b[^)\]]*[)\]]\s*([^|｜([]{2,}?)\s*(?:[|｜([]|$)/i.exec(title), behind = b && !/\s[-–—]\s/.test(b[1]) && !/^[-–—:]/.test(b[2]) ? cutTail(b[2]) : '';
+  const parts = (b ? title.replace(b[2], ' ') : title).replace(/^(?:(?:full|official|lyrical?|lyrics|new|video|audio|song)\s*)+[:|-]\s*/i, '').replace(JUNK, ' ').split(/\s*[|｜]\s*/).map((x) => x.trim()).filter(Boolean), quoted = /^["“'‘](.{2,60}?)["”'’](?:\s|$)/.exec(parts[0] || ''), first = quoted ? quoted[1] : cutTail(parts[0] || title), m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(first), alike = (a) => { const x = wordsOf(a).join(''), y = wordsOf(by).join(''); return x && y && (x.includes(y) || y.includes(x)); };
+  const label = LABEL.test(by) || /\b(?:music|records?|films?|series|entertainment|company|studios?|movies|productions?)\b/i.test(by); let t = first, a = behind || (label ? '' : by);
+  if (m) { const l = knownIn(m[1]).length > 0; if (alike(m[2]) && !alike(m[1])) { t = m[1]; a = m[2]; } else if (alike(m[1]) || l || !parts[1]) { a = m[1]; t = m[2]; } else t = m[1]; }
+  const sung = label && /^(.{2,}?)\s+by\s+(\p{Lu}.+)$/u.exec(t); if (sung) { t = sung[1]; a ||= cutTail(sung[2]).replace(/\s*["“].*$/, ''); }
+  t = cutTail(t).replace(/\s+/g, ' ').replace(/^["“'‘]+|["”'’]+$/g, '').trim(); if (!t) t = title; if (!a) a = knownIn(title).join(', '); return { title: t, artist: a || by };
+}
+/* What the videos are called, how long they are, and whether they may be played here. This costs next to nothing. */
+async function videos(ids, music) {
+  const out = []; for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50), by = new Map(((await askTube('videos', { part: 'snippet,contentDetails,status', maxResults: '50', id: part.join() })).items || []).map((v) => [v.id, v]));
+    for (const id of part) {
+      const v = by.get(id), r = v?.contentDetails.regionRestriction, dur = seconds(v?.contentDetails.duration); if (!v || !v.status.embeddable || v.status.privacyStatus === 'private' || dur < 45 || (v.snippet.liveBroadcastContent || 'none') !== 'none' || (music && v.snippet.categoryId !== '10') || r?.blocked?.includes(region2()) || (r?.allowed && !r.allowed.includes(region2()))) continue;
+      out.push({ id, name: v.snippet.title, channel: v.snippet.channelTitle, dur, year: v.snippet.publishedAt?.slice(0, 4) || '', pic: face2(v.snippet.thumbnails) });
+    }
+  }
+  return out;
+}
+const lookFor = async (q, n, code) => videos(((await askTube('search', { part: 'snippet', maxResults: String(n), regionCode: region2(), q, type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', videoSyndicated: 'true', ...(code ? { relevanceLanguage: code } : {}) })).items || []).map((x) => x.id?.videoId).filter(Boolean));
+const tubeSong = (v) => netSong('youtube', { key: 'y-' + v.id, ...neat(v.name, v.channel), dur: v.dur, year: v.year, cover: v.pic, page: 'https://www.youtube.com/watch?v=' + v.id, at: Date.now() });
+const tubeSearch = async (q, code) => know((await lookFor(q, 30, code)).map(tubeSong));
+
+/* ---------- From a song in the library to its video ---------- */
+/* Which of these videos is this song? The words of its name have to be there, the artist and the length speak for it, and a
+   cover, a remix or a slowed version only counts when the song itself is one. */
+const OTHER = /\b(?:cover|karaoke|instrumental|remix|lo-?fi|slowed|reverb|8d|live|status|reaction|jukebox|mashup|teaser|trailer|tutorial|unplugged|sped|nightcore|dance|guitar|piano|ringtone|promo|making|concert|female|male|reprise|non ?stop)\b/gi;
+function fits(s, v) {
+  const name = wordsOf(s.title.replace(/\s*[([](?:feat|ft|with|from)\b[^)\]]*[)\]]/gi, '')), all1 = wordsOf(v.name), has = (w) => all1.includes(w) || (w.length > 4 && all1.some((x) => Math.abs(x.length - w.length) < 2 && x.slice(0, -1).startsWith(w.slice(0, -2)))), hit = name.length ? name.filter(has).length / name.length : 0; if (hit < (name.length < 3 ? 1 : .66)) return 0;
+  const where = wordsOf(v.name + ' ' + v.channel).join(' '), names = s.artist.split(/\s*(?:,|&|\bx\b|\bfeat\.?|\bft\.?|\bwith\b)\s*/i).filter(Boolean), who = names.some((n) => { const w = wordsOf(n); return w.length && w.every((x) => where.includes(x)); }), film = s.album && wordsOf(s.album).every((x) => where.includes(x));
+  const off = s.dur ? v.dur - s.dur : 0, odd = (t) => new Set((t.match(OTHER) || []).map((x) => x.toLowerCase())), own2 = odd(s.title), strange = [...odd(v.name)].filter((x) => !own2.has(x)).length + [...own2].filter((x) => !odd(v.name).has(x)).length;
+  return hit + (who ? .5 : 0) + (film ? .25 : 0) + (!s.dur ? .1 : Math.abs(off) <= 4 ? .5 : Math.abs(off) <= 20 ? .25 : off > 0 && off < 150 ? 0 : -.7) + (/ - Topic$/.test(v.channel) ? .3 : /vevo$/i.test(v.channel) || LABEL.test(v.channel) ? .15 : 0) - strange * .6;
+}
+const pickVideo = (s, l) => l.map((v, i) => [v, fits(s, v) - i * .004]).filter((x) => x[1] >= 1.2).sort((a, b) => b[1] - a[1]).map((x) => x[0].id).slice(0, 3);
+/* What was found is kept for four weeks: [time, best, second, third]. */
+const vids = () => saved.vids ||= {}, vidNow = (s) => { if (!s) return ''; if (s.id[0] === 'y') return s.id.slice(2); const v = vids()[s.id]; return v && Date.now() - v[0] < FRESH ? v[1] || '' : ''; };
+const seeking = new Map(), tried = new Set();
+function vidOf(s) {
+  const now = vidNow(s); if (now) return Promise.resolve(now); if (seeking.has(s.id)) return seeking.get(s.id);
+  const keep = (x, l) => { const v = pickVideo(x, l); if (v.length) { vids()[x.id] = [Date.now(), ...v]; save(); } return v[0] || ''; };
+  const p = (async () => {
+    /* A whole album is asked for at once: one search instead of one for each song. */
+    const mates = [...songs.values()].filter((x) => x.id[0] === 'c' && x.ak === s.ak && !vidNow(x)); if (mates.length > 3 && !tried.has(s.ak)) { tried.add(s.ak); const l = await lookFor(`${s.album} ${/^various/i.test(s.albumArtist) ? '' : s.albumArtist.split(/,| & /)[0]}`.trim(), 50); for (const x of mates) keep(x, l); if (vidNow(s)) return vidNow(s); }
+    return keep(s, await lookFor(`${s.title} ${s.artist.split(/,| & | feat/)[0]}`, 15));
+  })(); seeking.set(s.id, p); void p.catch(() => {}).then(() => seeking.delete(s.id)); return p;
+}
+
+/* ---------- The key ---------- */
+function tubeKey(why = '') {
+  ask(`<h3>Turn on YouTube search</h3><div class="body"><div class="setnote lead">${why ? `<b style="color:var(--text)">${esc(why)}</b><br><br>` : ''}Google gives every person a free key, for about 100 searches a day. You do this once, it takes a few minutes.</div>
+    ${opt('api', I.net, '1. Turn on the YouTube service<small>Sign in, make a project if Google asks, then press Enable</small>')}${opt('make', I.plus, '2. Make the key<small>Create credentials, then API key. Copy it</small>')}
+    <div class="lab">3. Paste the key here</div><div class="field"><input id="tube-key" value="${esc(saved.tube || '')}" placeholder="Paste the key" aria-label="YouTube key" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="pair"><button class="pill fill" data-do="ok">Check and save</button></div>${saved.tube ? opt('off', I.cross, 'Forget the key') : ''}
+    <div class="setnote">The key stays on this phone and is only ever sent to Google. Do not share it. By using this you accept the <button data-do="terms">YouTube Terms</button> and the <button data-do="privacy">Google Privacy Policy</button>.</div></div>`, async (a) => {
+    if (a === 'terms' || a === 'privacy') { shell?.link?.(a === 'terms' ? 'https://www.youtube.com/t/terms' : 'https://policies.google.com/privacy'); return; }
+    if (a === 'api' || a === 'make') { shell?.link?.(a === 'api' ? 'https://console.cloud.google.com/apis/library/youtube.googleapis.com' : 'https://console.cloud.google.com/apis/credentials'); return; }
+    if (a === 'off') { delete saved.tube; saved.vids = {}; dropSource(TUBE); shut(); return; } if (a !== 'ok') return;
+    const k = $('tube-key').value.trim(); if (!/^[\w-]{20,}$/.test(k)) { toast('This does not look like a key'); return; } toast('Checking the key', true);
+    try { await askTube('i18nRegions', { part: 'id' }, k); saved.tube = k; saveNow(); answers.clear(); NET.key = ''; for (const [x, g] of nets) if (g.person) nets.delete(x); shut(); toast('YouTube search is on'); netShow(); if (NET.on && $('q').value.trim()) void goNet(); } catch (e) { toast(plainly(e.message)); }
+  });
+}
+/* What YouTube says about its songs is asked again after four weeks, as its rules want, and forgotten when it cannot be asked. */
+async function netFresh() {
+  for (const [id, v] of Object.entries(vids())) if (Date.now() - v[0] > FRESH) delete vids()[id]; if (!navigator.onLine) return; const old = [...songs.values()].filter((s) => s.id[0] === 'y' && Date.now() - (s.at || 0) > FRESH); if (!old.length) return;
+  try { if (!saved.tube) throw new Error('key'); const l = await videos(old.slice(0, 200).map((s) => s.id.slice(2))); for (const v of l) { const s = songs.get('y-' + v.id); Object.assign(s, neat(v.name, v.channel), { dur: v.dur, cover: v.pic, at: Date.now() }); } know(l.map((v) => songs.get('y-' + v.id))); save(); } catch { for (const s of old) if (Date.now() - (s.at || 0) > 30 * 864e5) { s.title = 'YouTube song'; s.artist = 'Not refreshed for 30 days'; s.cover = ''; } }
+}
+
+/* ---------- The player, where the cover is ---------- */
+/* The page only says where it goes: over the picture of the open player, or as a small window while you look around. While the
+   player moves, the still picture of the song holds its place. */
+let tubeBox = '', tubeAgain = '', tubeJob = 0;
+const stillBox = () => { const w = wide ? artW : vw, h = Math.max(200, Math.round(w * 9 / 16)); return document.body.classList.contains('words') ? [wide ? artX : 0, Math.round(sat() + 98), w, h] : [wide ? artX : 0, Math.round(artY + (artH - h) / 2), w, h]; };
+function putTube() {
+  const c = document.body.classList, on = isTube(cur()?.id); if (c.contains('tube') !== on) c.toggle('tube', on);
+  let b = null; if (on && vw) {
+    const f = stillBox(), st = $('p-still').style; st.left = f[0] + 'px'; st.top = f[1] + 'px'; st.width = f[2] + 'px'; st.height = f[3] + 'px';
+    if (isTube(sound.src) && vidNow(cur())) { if (sheet.to === 1 && sheet.v > .985 && !pulling) b = f; else if (!sheet.to && sheet.v < .01) b = [vw - 214, c.contains('sheeted') || vh < 520 ? Math.round(sat() + 8) : Math.round(vh - inset - my.to - mh.to - 212), 200, 200]; }
+    if (b) document.documentElement.style.setProperty('--tb', b[1] + b[3] + 12 + 'px');
+  }
+  const t = b ? b.join() : ''; if (t !== tubeBox) { tubeBox = t; b ? shell?.tubeAt?.(...b) : shell?.tubeAt?.(0, 0, 0, 0); }
+}
+/* Starts a song on YouTube's player. A song from the library is looked up first. */
+async function tubePlay(s, from, play) {
+  const job = ++tubeJob; shell.pause(); sent = ''; tubeSince = performance.now(); const other = isTube(sound.src) && sound.src !== s.id; sound.src = s.id; sound.t = from; sound.at = performance.now(); sound.duration = s.dur; sound.on = false; buttons();
+  let v = vidNow(s); if (!v) {
+    if (other) shell.tube('stop', '');
+    if (!saved.tube) { sound.src = ''; putTube(); tubeKey('This song needs YouTube search to be found.'); return; } toast('Finding it on YouTube', true); putTube();
+    try { v = await vidOf(s); } catch (e) { if (job === tubeJob && cur() === s) { sound.src = ''; toast(plainly(e.message)); } return; } if (job !== tubeJob || cur() !== s) return; hush();
+    if (!v) { sound.src = ''; toast(`“${s.title}” was not found on YouTube`); if (play && ++badRow < 5 && pos + 1 < queue.length) setTimeout(() => { if (cur() === s) next(true); }, 1200); return; }
+  }
+  shell.tubeLoad(v, from, !!play); putTube();
+}
+let badRow = 0;
+window.__tube = (m) => {
+  const s = cur(); if (m.s === 'late') { if (isTube(sound.src)) sound.hear({ on: false, t: sound.t, d: s?.dur || 0 }); return; } if (!isTube(s?.id) || sound.src !== s.id || vidNow(s) !== m.id) return;
+  if (m.s === 'end') { if (sleepEnd) { sleepEnd = false; sound.hear({ on: false, t: 0, d: s.dur }); buttons(); return; } next(true); return; }
+  if (m.s === 'bad') {
+    sound.hear({ on: false, t: sound.currentTime, d: s.dur }); if (m.code === 'offline') { toast('YouTube cannot be reached'); return; } const l = vids()[s.id]; if (l && l.length > 2) { l.splice(1, 1); save(); shell.tubeLoad(l[1], 0, true); return; }
+    delete vids()[s.id]; toast('YouTube does not let this one play here'); if (++badRow < 5 && pos + 1 < queue.length) setTimeout(() => { if (cur() === s) next(true); }, 900); return;
+  }
+  if (m.s === 'play') badRow = 0; sound.hear({ on: m.s === 'play' || (m.s !== 'pause' && sound.on), t: m.t, d: m.d > 1 ? m.d : s.dur }); clock();
+  /* The next song of an album is looked up shortly before this one ends. */
+  const n = songs.get(queue[pos + 1]); if (m.d > 1 && m.d - m.t < 25 && n && isTube(n.id) && saved.tube && !vidNow(n) && n.seek !== s.id) { n.seek = s.id; void vidOf(n).catch(() => {}); }
+};
+/* Out of sight it is silent. Back in the app it goes on where it was. */
+document.addEventListener('visibilitychange', () => { if (document.hidden) { tubeAgain = isTube(sound.src) && !sound.paused ? sound.src : ''; return; } const id = tubeAgain; tubeAgain = ''; if (id && cur()?.id === id) setTimeout(() => { if (sound.src === id && sound.paused) void sound.play(); }, 500); });
 /* ---------- Adding MP3 files ---------- */
 const slug = (s) => { let a = 5381, b = 52711; for (const c of s.toLowerCase().trim()) { const n = c.codePointAt(0); a = (a * 33 ^ n) >>> 0; b = (b * 31 + n) >>> 0; } return a.toString(36) + b.toString(36); };
 async function shrink(blob, size) { const b = await createImageBitmap(blob), k = Math.min(1, size / Math.min(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close(); return new Promise((ok) => c.toBlob(ok, 'image/jpeg', .86)); }
@@ -1197,7 +1426,7 @@ function fit() {
   if (wide) { artW = artH = Math.round(Math.min(vh - 90, vw * .44)); artX = Math.round(vw * .05); artY = Math.round((vh - artH) / 2); }
   $('p-ui').style.paddingLeft = wide ? artX + artW + 40 + 'px' : ''; $('p-words').style.left = wide ? artX + artW + 16 + 'px' : ''; $('p-small').style.left = wide ? artX + artW + 40 + 'px' : ''; $('p-ui').style.maxWidth = wide ? 'none' : ''; $('p-ui').style.justifyContent = wide ? 'center' : '';
   mistNow(); pane.key = ''; if (paned) { paned = false; for (const k in G) G[k].rest(false); pane.hide(); }
-  const a = $('p-art').style; a.width = a.height = artH + 'px'; $('p-in').style.width = vw + 'px'; $('p-in').style.height = vh + 'px'; card1._open = false; layout(true);
+  const a = $('p-art').style; a.width = a.height = artH + 'px'; $('p-in').style.width = vw + 'px'; $('p-in').style.height = vh + 'px'; card1._open = false; layout(true); putTube();
   if (was !== vw + 'x' + vh && document.documentElement.dataset.ready) { if (page) void openPage(page, true); else { TABS.forEach((t) => stale.add(t[0])); if (stale.has(TABS[tab][0])) { render(TABS[tab][0]); dress(TABS[tab][0]); } } if (cur() && sheet.v > .1) void wear(cur().ak); if (timed) { measure2(); set3(true); } }
 }
 /* The keyboard changes the height too. That is no reason to draw the posters again. */
@@ -1216,7 +1445,7 @@ async function boot() {
   if (shell) await Promise.race([keepsakes().catch(() => false), new Promise((r) => setTimeout(r, 500))]);
   fit(); setUp(); myPhoto(); showTab(0); layout(true); buttons();
   const first = decodeURIComponent(location.hash.slice(1));
-  if (shell) { if (access === 'yes') shell.scan(); shell.state(); setTimeout(() => check(true), 2500); }
+  if (shell) { if (access === 'yes') shell.scan(); shell.state(); setTimeout(netFresh, 9000); }
   else try {
     const [list, looks] = await Promise.all([DB.run('songs', 'readonly', (s) => s.getAll()), keepsakes()]);
     if (list.length) { const was = JSON.parse((() => { try { return localStorage.getItem(KEY); } catch { return null; } })() || '{}').last || null; for (const s of list) songs.set(s.id, s); saved.last = was; index(); if (sound.paused) setUp(); }

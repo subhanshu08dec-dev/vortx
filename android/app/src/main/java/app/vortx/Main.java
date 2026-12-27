@@ -140,7 +140,8 @@ public class Main extends Activity {
   }
   private String safe() { float d = getResources().getDisplayMetrics().density; return Math.round(top / d) + "," + Math.round(bottom / d); }
   private void insets() { js("window.__safe&&window.__safe('" + safe() + "')"); }
-  private void js(String code) { if (web != null) web.evaluateJavascript(code, null); }
+  Tube tube;
+  void js(String code) { if (web != null) web.evaluateJavascript(code, null); }
   Picker picker;
   int top() { return top; }
   int bottom() { return bottom; }
@@ -158,14 +159,15 @@ public class Main extends Activity {
   static boolean sound(String json) { Main m = now; if (m == null || !m.ready) return false; m.js("window.__sound&&window.__sound(" + json + ")"); return visible; }
   void tell(String what, String detail) { runOnUiThread(() -> js("window.__update&&window.__update(" + JSONObject.quote(what) + "," + JSONObject.quote(detail) + ")")); }
 
-  @Override protected void onStart() { super.onStart(); visible = true; }
-  @Override protected void onStop() { super.onStop(); visible = false; }
+  @Override protected void onStart() { super.onStart(); visible = true; if (tube != null) tube.back(); }
+  @Override protected void onStop() { super.onStop(); visible = false; if (tube != null) tube.away(); }
   @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); Updates.back(this); js("window.__shown&&window.__shown()"); if (ready && Player.now != null) Player.now.tell(); }
   @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
   @Override protected void onDestroy() {
     getContentResolver().unregisterContentObserver(changed);
     MediaController.releaseFuture(link);
     if (now == this) now = null;
+    if (tube != null) tube.drop();
     if (web != null) { root.removeView(web); web.destroy(); web = null; }
     super.onDestroy();
   }
@@ -205,7 +207,7 @@ public class Main extends Activity {
       } catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), null); }
     }
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
-    @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { root.removeView(web); web.destroy(); open(); } return true; }
+    @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { if (tube != null) { tube.drop(); tube = null; } root.removeView(web); web.destroy(); open(); } return true; }
   }
   /** A picture shared from another app. It is kept in a file until the page fetches it. */
   private boolean shared;
@@ -301,6 +303,19 @@ public class Main extends Activity {
     @JavascriptInterface public void trial(int no, String address) { runOnUiThread(() -> Trial.play(getApplicationContext(), address, (a) -> js("window.__got&&window.__got(" + no + ",true," + JSONObject.quote(a) + ")"))); }
     /** Songs from those sources that the player or a cover may ask for later. */
     @JavascriptInterface public void know(String list) { Online.know(list); }
+    /** The open music library: artists, albums and their songs. See Finder.library. */
+    @JavascriptInterface public void library(int no, String path) {
+      asking.execute(() -> {
+        String t = null; boolean reached = true;
+        try { t = Finder.library(path); } catch (IOException | RuntimeException e) { reached = false; }
+        String all = "window.__got&&window.__got(" + no + "," + (t != null ? "true" : reached ? "null" : "false") + "," + (t == null ? "''" : JSONObject.quote(t).replace("\u2028", " ").replace("\u2029", " ")) + ")";
+        runOnUiThread(() -> js(all));
+      });
+    }
+    /* YouTube's own player: start a song, give it an order, and say where it is on the screen. See Tube. */
+    @JavascriptInterface public void tubeLoad(String id, double from, boolean play) { runOnUiThread(() -> { if (tube == null) tube = new Tube(Main.this); tube.load(id, from, play); }); }
+    @JavascriptInterface public void tube(String what, String v) { runOnUiThread(() -> { if (tube != null) tube.act(what, v); }); }
+    @JavascriptInterface public void tubeAt(float x, float y, float w, float h) { runOnUiThread(() -> { if (tube == null) { if (w < 1) return; tube = new Tube(Main.this); } tube.at(x, y, w, h); }); }
     /** Opens a website in the person's browser. */
     @JavascriptInterface public void link(String address) {
       Uri u = Uri.parse(address);

@@ -437,17 +437,42 @@ final class Finder {
     return 1 - (double) row[m] / most;
   }
 
+  /* The open library wants at most one question a second from everything here together. What the person searches for goes first. */
+  private static final Object pace = new Object();
+  private static final java.util.concurrent.atomic.AtomicInteger urgent = new java.util.concurrent.atomic.AtomicInteger();
   private static long last;
-  private static synchronized JSONArray ask(String what, String query, String list) throws IOException, JSONException {
+  private static byte[] ask(String path, boolean now) throws IOException {
+    while (!now && urgent.get() > 0) SystemClock.sleep(200);
+    synchronized (pace) { long wait = last + 1150 - SystemClock.elapsedRealtime(); if (wait > 0) SystemClock.sleep(wait); last = SystemClock.elapsedRealtime(); }
+    return get("https://musicbrainz.org/ws/2/" + path, 6_000_000);
+  }
+  private static JSONArray ask(String what, String query, String list) throws IOException, JSONException {
     for (int turn = 0; ; turn++) {
-      long wait = last + 1150 - SystemClock.elapsedRealtime();
-      if (wait > 0) SystemClock.sleep(wait);
-      last = SystemClock.elapsedRealtime();
-      byte[] d = get("https://musicbrainz.org/ws/2/" + what + "?fmt=json&limit=15&query=" + URLEncoder.encode(query, "UTF-8"), 3_000_000);
+      byte[] d = ask(what + "?fmt=json&limit=15&query=" + URLEncoder.encode(query, "UTF-8"), false);
       if (d != null) { JSONArray l = new JSONObject(new String(d, StandardCharsets.UTF_8)).optJSONArray(list); return l == null ? new JSONArray() : l; }
       if (turn > 0) return new JSONArray();
       SystemClock.sleep(3000); // too busy: once more, later
     }
+  }
+  /** Artists, albums and songs for the search page. Null when the library is too busy even after a few tries. */
+  static String library(String path) throws IOException {
+    if (!path.matches("(?:artist|release-group|release)(?:/[0-9a-f-]{36})?\\?[A-Za-z0-9=&%+._|*-]+")) return null;
+    urgent.incrementAndGet();
+    try { for (int turn = 0; turn < 4; turn++) { if (turn > 0) SystemClock.sleep(700L * turn); byte[] d = ask(path, true); if (d != null) return new String(d, StandardCharsets.UTF_8); } return null; } finally { urgent.decrementAndGet(); }
+  }
+  /** The address of an album's cover, or of an artist's photo, by name. Null when nothing fits well. */
+  static String face(String name, String artist, boolean person) throws IOException, JSONException {
+    JSONObject j = json("https://api.deezer.com/search/" + (person ? "artist" : "album") + "?limit=10&q=" + URLEncoder.encode(person ? name : name + " " + artist.split(",| & | feat")[0], "UTF-8"));
+    JSONArray l = j == null ? null : j.optJSONArray("data");
+    for (int i = 0; l != null && i < l.length(); i++) {
+      JSONObject x = l.getJSONObject(i), who = x.optJSONObject("artist");
+      String pic = person ? x.optString("picture_xl") : x.optString("cover_xl");
+      if (!pic.startsWith("https://") || pic.contains("/cover//") || pic.contains("/artist//")) continue;
+      if (like(person ? x.optString("name") : x.optString("title").replaceAll("\\s*[(\\[].*$", ""), name.replaceAll("\\s*[(\\[].*$", "")) < .82) continue;
+      if (!person) { double best = 0; for (String a : artist.split(",| & | feat\\.? ")) best = Math.max(best, who == null ? 0 : like(who.optString("name"), a.trim())); if (best < .7 && !(who != null && who.optString("name").equals("Various Artists"))) continue; }
+      return pic;
+    }
+    return null;
   }
   /** What is at this address, or null when there is nothing. */
   static byte[] get(String address, int most) throws IOException {

@@ -41,7 +41,7 @@ final class Online {
   static void know(String json) {
     try {
       JSONArray l = new JSONArray(json);
-      for (int i = 0; i < l.length(); i++) { Song s = new Song(l.getJSONObject(i)); if (s.id.matches("x-[a-z0-9]{2,24}-[A-Za-z0-9_-]{1,40}")) songs.put(s.id, s); }
+      for (int i = 0; i < l.length(); i++) { Song s = new Song(l.getJSONObject(i)); if (s.id.matches("x-[a-z0-9]{2,24}-[A-Za-z0-9_-]{1,40}|[ycap]-[A-Za-z0-9_-]{6,40}")) songs.put(s.id, s); }
     } catch (JSONException e) { Log.w("VORTX", "know", e); }
   }
 
@@ -50,8 +50,13 @@ final class Online {
     File dir = new File(c.getCacheDir(), "net"), f = new File(dir, id + (big ? "-big" : "") + ".jpg");
     if (f.length() > 0) return f;
     Song s = songs.get(id);
-    if (s == null || !s.art.startsWith("https://")) throw new IOException("no picture");
-    byte[] d = Finder.get(s.art, 8_000_000);
+    if (s == null) throw new IOException("no picture");
+    byte[] d = big && s.art.endsWith("/front-500") ? Finder.get(s.art.replace("/front-500", "/front-1200"), 8_000_000) : null;
+    if (d == null && s.art.startsWith("https://")) d = Finder.get(s.art, 8_000_000);
+    // a: an album, p: an artist. Without a picture in the open archive it is looked for by name, and drawn when there is none.
+    boolean named = id.startsWith("a-") || id.startsWith("p-");
+    if (d == null && named) try { String x = Finder.face(s.title, s.artist, id.startsWith("p-")); if (x != null) d = Finder.get(x, 8_000_000); } catch (JSONException e) { Log.w("VORTX", "face", e); }
+    if (d == null && named) { ByteArrayOutputStream o = new ByteArrayOutputStream(); Art.drawn(s.title, s.artist, big ? 900 : Art.SMALL).compress(Bitmap.CompressFormat.JPEG, 88, o); d = o.toByteArray(); }
     if (d == null) throw new IOException("no picture");
     BitmapFactory.Options o = new BitmapFactory.Options();
     o.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(d, 0, d.length, o);
@@ -60,6 +65,9 @@ final class Online {
     o.inJustDecodeBounds = false;
     Bitmap b = BitmapFactory.decodeByteArray(d, 0, d.length, o);
     if (b == null) throw new IOException("no picture");
+    // Some of YouTube's pictures are 4:3 with black bars above and below the wide one.
+    int w = b.getWidth(), t = b.getHeight();
+    if (id.startsWith("y-") && w * 3 == t * 4) b = Bitmap.createBitmap(b, 0, (t - w * 9 / 16) / 2, w, w * 9 / 16);
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     b.compress(Bitmap.CompressFormat.JPEG, 90, out);
     dir.mkdirs();
