@@ -1,10 +1,12 @@
 {
-  "code": 10501,
-  "version": "1.5.1",
+  "code": 10600,
+  "version": "1.6.0",
   "notes": [
-    "The cover's light now follows the real drums and bass, hit by hit",
-    "Where the music is silent, the cover is still"
+    "External Media Sources in Settings: paste a link, VORTX checks it and connects",
+    "Search has a new side: Online",
+    "Online songs play in the same player, queue and playlists",
+    "Audius is there to try with one tap"
   ],
-  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10501.apk",
-  "sha256": "83c398e6d52243e56195c8ba019ad5ece42311d722a45b8405cc19a4f7d2548b"
+  "file": "https://raw.githubusercontent.com/subhanshu08dec-dev/vortx/updates/vortx-10600.apk",
+  "sha256": "0d13257612a6d3a5c164e11d1bbb850918cc466043e27786cdf6854010e6a9f8"
 }
