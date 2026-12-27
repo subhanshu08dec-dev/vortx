@@ -27,7 +27,8 @@ log('WebView', sh('adb shell dumpsys package com.google.android.webview | grep -
 log('start', sh(`adb shell am start -W -n ${APP}/.Main`).match(/TotalTime: \d+/)?.[0]); await wait(9000); await link();
 log('ready', await js('document.documentElement.dataset.ready'), 'bends', await js('Glass.canBend')); shot('1-hello');
 await tap('[data-act=allow]'); await wait(3500); shot('2-question');
-sh(`adb shell pm grant ${APP} android.permission.READ_MEDIA_AUDIO`); sh('adb shell input keyevent 4'); await wait(1500); log('allowed', await js('Shell.access()'));
+{ sh('adb shell uiautomator dump /sdcard/ui.xml'); const m = /text="Allow"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(sh('adb shell cat /sdcard/ui.xml')); if (m) sh(`adb shell input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`); else { log('no Allow button'); sh(`adb shell pm grant ${APP} android.permission.READ_MEDIA_AUDIO`); } }
+await wait(2500); if (!sh('adb shell dumpsys activity activities | grep -m1 topResumedActivity').includes(APP)) { log('the app was not in front'); sh(`adb shell am start -n ${APP}/.Main`); await wait(2500); } log('allowed', await js('Shell.access()'));
 if (await js('document.querySelectorAll("#home .card").length') === 0) await js('window.__shown()');
 await wait(6000); log('cards on Home', await js('document.querySelectorAll("#home .card").length'), 'song list', await js('Shell.songs().length'), 'bytes'); shot('3-home');
 { // hold the lens between two tabs, and look at it while it is held
